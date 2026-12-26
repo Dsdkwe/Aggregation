@@ -44,10 +44,28 @@
 | 超分 A/B 模式与帧生成 | 未实现（仅架构与接口契约） | 按计划第七阶段推进，先做分辨率缩放与空间超分 |
 | 超频/调频、ADB/Root 授权链路 | 未实现 | 需真机与 Root/ADB 测试环境，且只验证安全回滚与温控保留 |
 
+## 第二轮实地调研：Mali / PanVK 驱动生态（2026-12-26）
+
+取证方式：已认证 GitHub REST API 逐仓库取 `repo` / `commits?per_page=1` / `contents` 六个许可证候选路径 / `releases` 资产，README 落盘 `/root/survey/`；本机部分用 KSU root shell 直读属性与 sysfs。固定 commit 与对照表见 `docs/architecture/02_OPEN_SOURCE_SURVEY.md` §2.5 上游基线清单。
+
+`[已验证-上游源码]` 结论：
+1. `PojavLauncherTeam/PojavLauncher` 经 API 直读确认 `archived=true`、默认分支 `v3_openjdk`，description 写明继任者为 `AngelAuraMC/Amethyst-Android`。原“社区事实”升级为 API 证据。
+2. 许可证按内容而非 API SPDX 字段判定：`JimVulkan/mali-panvk` MIT（另有 AOSP 头与 `LICENSES/`）——**唯一源码可审计的一支**；`zenithblue-oss/panvk-kbase-android` 无单一 SPDX（`NOTICE.md` 明写不是单一 MIT，`LICENSES/` 含 Apache-2.0 / GPL-2.0 / Linux-syscall-note / MIT / bcn_layer-MIT，Arm `mali_kbase` UAPI 头为 GPL-2.0 WITH Linux-syscall-note）；`faux123/panvk-faux123-driver-rp4pro` 实测 `LICENSE` 为 MIT 文本（API SPDX 报 NOASSERTION 属识别失败）；`MrClone22/PanVK-Mali` 五个许可证候选路径全 404 且 README 自述“源码与补丁尚未发布” → **禁入发行链路**，仅可作本机实验对照；`K11MCH1/AdrenoToolsDrivers` 无 LICENSE 且打包高通提取驱动 → **禁止再分发**。
+3. 作者侧风险自述：`zenithblue` 记录 kbase uAPI < 1.34 时 v11–v13 在内存吃满场景可致 GPU hang（本机 G925 落在 v13），规避开关 `PANVK_KBASE_TILER_IR=0`（重几何会变慢）；`JimVulkan` 支持表含 Immortalis-G925，作者在 Galaxy Tab S11（G925 + 天玑 9400+）实测 —— **同 GPU 同 SoC 族不等于本机结论**；其 sparse resources 未实现（D3D12 止步 feature level 11_0/11_1），构建需 NDK ≥ r29。
+
+`[已验证-本机]`（iQOO V2507A）：`ro.hardware.vulkan=mali`、`ro.board.platform=mt6991`、`/sys/class/misc/mali0/device/gpuinfo` = `Mali-G925-Immortalis 12 cores r0p1 0x0D080300`、加载模块 `mali_kbase_mt6991_r49`（含 `mali_mgm_`/`mali_prot_alloc_`）、`/dev/dri` 不存在、`/sys/module/mali_kbase/version` 为空、dmesg 无 DDK/uAPI 版本行、`strings /vendor/lib64/libmali.so` 未取到 uAPI 信息。
+
+`[待验证-真机]`（未完成，严禁当作已完成）：
+- 本机 `mali_kbase_mt6991_r49` 的 **kbase uAPI 版本**（sysfs / dmesg / strings 三路均未取得，需 native 探针 `KBASE_IOCTL_VERSION_CHECK` / `GPU_INFO`，可与 `DeviceProbe.apk` 的 `:probe` 进程合并）。
+- PanVK 在 iQOO V2507A 上经 AdrenoTools/自定义驱动路径能否加载；PanProbe 49/49 能否在本机复现；Vulkan/GLCapabilities 真实初始化结果。
+- FCL / ZL2 内 `kopper-zink-release.aar` 的精确源码 commit（T-19 门禁）。
+
+策略（已写入 ADR-0016）：系统 Mali 驱动保持默认与**硬回退**；PanVK 自定义驱动一律走实验白名单；uAPI 版本未取得前不做任何真机承诺。
+
 ## 第一阶段验证命令与结果
 
 ```bash
-cd /workspace/MinecraftLauncher
+cd /storage/emulated/0/MinecraftLauncher
 bash tests/run_phase1_tests.sh
 ```
 

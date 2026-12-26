@@ -49,7 +49,7 @@ AI 协作者开始任何工作前，依次阅读：
 环境：Python 3.11+、JDK（本机用 JDK 20 验证）、OpenSSL 3 CLI（用于 Ed25519 测试签名）。
 
 ```bash
-cd /workspace/MinecraftLauncher
+cd /storage/emulated/0/MinecraftLauncher
 bash tests/run_phase1_tests.sh
 ```
 

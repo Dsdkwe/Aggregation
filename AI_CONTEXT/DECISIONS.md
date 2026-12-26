@@ -132,3 +132,10 @@
   - **不安装也不默认可信外部插件 APK**：因为该插件 APK 模板使用公开密码 `common_plugin` 的共享签名密钥，安装外部 APK 既不安全、又需要用户走系统安装确认且无法跨设备静默预装；内部原生包模式**无需 Root、无需安装 APK 权限、联想无 Root 平板同样可用**。
   - **SQLite 覆盖边界诚实分流**：社区 dhcompat AAR **只解决 zstd**。上游 DH `NativeRelocator` 缓存清单与新版打包资料显示新版 DH 已自带 `dh_sqlite/native/Linux-Android/aarch64/libsqlitejdbc.so`，此类版本配合 zstd 插件即可跑通；旧版 DH 若无此条目，仍需实例级 SQLite 原生兜底或明确提示不支持该旧版本（自研重编译降为兜底）。同时本机直接读取 `xerial/sqlite-jdbc` 最新 `OSInfo.java` 源码确认其新版 `isAndroid()` 通过 `java.runtime.name` / `uname -o` / `/system/lib(64)/libGLESv1_CM.so` 判断 Android（3.50.1.0 修复线）。
   - 工具实现：`tools/native-compat/prepare_preinstalled_bundle.py` 与 `plugin-manager/builtin-plugins/dh-zstd-dhcompat.lock.json` 已落地并通过单元测试（含固定 commit URL 真实 HTTPS 下载验证、坏哈希/路径穿越/4KB 对齐/glibc 依赖拒绝与失败不破坏旧版本）。
+
+## ADR-0016：git 对象库外置（FUSE 约束）与 Mali/PanVK 驱动路线（Accepted — 2026-12-26）
+- **git 对象库外置**：工作树位于 `/storage/emulated/0/MinecraftLauncher`（`/sdcard`，FUSE 文件系统），git 在该文件系统上写 loose object 失败。因此仓库以 `git init --separate-git-dir=/root/repos/MinecraftLauncher.git -b main` 建立，`.git` 为文本指针文件，真实 gitdir 与对象库在 `/root/repos/MinecraftLauncher.git`。约束：任何克隆/备份必须同时带走 gitdir；`git gc`/迁移请在 Linux（proot）侧执行；不要删除 `.git` 指针文件。
+- **Mali 驱动默认策略**：系统 Mali 驱动（`mali_kbase_mt6991_r49` + 厂商 `libmali`）为**默认且唯一硬回退路径**；PanVK/Panfrost+zink 属**实验白名单**，仅在实例级显式开启，失败必须能回滚到系统驱动。
+- **候选顺序**：`JimVulkan/mali-panvk`（MIT，源码可审计，唯一可进入发行链路评估）→ `zenithblue-oss/panvk-kbase-android`（多许可证，需按其 `NOTICE.md` 与 `LICENSES/` 逐项履行，含 GPL-2.0 WITH Linux-syscall-note 的 UAPI 头）→ 自建构建。`MrClone22/PanVK-Mali`（源码未发布，许可证缺位）与 `K11MCH1/AdrenoToolsDrivers`（无 LICENSE，含高通提取驱动）**不得进入发行链路**，仅可作本机实验对照或只读参考。
+- **前置门禁**：必须先用 native 探针取得本机 kbase uAPI 版本（`KBASE_IOCTL_VERSION_CHECK` / `GPU_INFO`），因为 `zenithblue` 明确记录 uAPI < 1.34 在 v11–v13 上存在内存吃满致 GPU hang 风险（本机 G925 = v13）。在取得该版本之前，Mali 自定义驱动不得作为可选项暴露给用户，相关结论一律标注 `[待验证-真机]`。
+- **构建依赖**：`JimVulkan` 需 NDK ≥ r29（r28 在 gralloc 代码处失败）；`faux123` 记录 NDK 27.3/API 29。若确定走自定义驱动，CI 需提供对应 NDK 版本。

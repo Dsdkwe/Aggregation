@@ -6,7 +6,7 @@
 
 ## 2.1 生态格局总览（相比“Pojav / FCL / ZL2 三分”的旧认知有重要变化）
 
-1. **PojavLauncher 原仓库进入历史维护终点**：`PojavLauncherTeam/PojavLauncher` 最后提交停在 **2025-09-23**（commit `b12ad048...`）。社区资料与 Amethyst/FCL 官方说明均指向 **Amethyst-Android（`AngelAuraMC/Amethyst-Android`）** 作为原班/后继延续方向之一，持续发版（检索到 2026-07 的 1.1.7 发布索引，代码最新 commit 2026-11-23，支持到 26.3-snapshot 的 README 描述）。由于未认证 GitHub REST API 本次返回 403，`archived=true` 布尔字段未由 API 直接读取（状态标记：高置信社区/仓库页面事实，非 API 直读）。
+1. **PojavLauncher 原仓库进入历史维护终点**：`PojavLauncherTeam/PojavLauncher` 最后提交停在 **2025-09-23**（commit `b12ad048...`）。社区资料与 Amethyst/FCL 官方说明均指向 **Amethyst-Android（`AngelAuraMC/Amethyst-Android`）** 作为原班/后继延续方向之一，持续发版（检索到 2026-07 的 1.1.7 发布索引，代码最新 commit 2026-11-23，支持到 26.3-snapshot 的 README 描述）。**2026-12-26 复核（已认证 REST API 直读，证据标签由“高置信社区事实”升级为 `[已验证-上游源码]`）**：`archived=true`、`pushed_at=2025-09-23T20:12:28Z`、默认分支 `v3_openjdk`、HEAD `b12ad048157b`、license `LGPL-3.0`、9612★，仓库 description 原文即写 `Succeeded by https://github.com/AngelAuraMC/Amethyst-Android`。同批复核：Amethyst 2553★/LGPL-3.0/HEAD `9423d6054115`；ZL2 2509★/GPL-3.0/HEAD `be191e5d7c31`（2026-12-24）；FCL 5443★/GPL-3.0/HEAD `b39b64cbad0b`（2026-12-26）；Kyant0/AndroidLiquidGlass 5299★/Apache-2.0/默认分支 `kmp`/HEAD `28df770f7a7b`。
 2. **FCL 后端与官方自我定位已更新**：FCL 官方文档站（`fcl-team.github.io/docs/intro`）写明“基于 **HMCL 的启动器内核与 Amethyst-Android 游戏后端**”，网站列出内置 Java **8/17/21/25**、VirGL/Zink/MobileGlues 渲染器与渲染器/驱动插件。源码树保留 `FCL`（UI/壳/桥）、`FCLCore`（HMCL 启动器核心与下载任务）、`FCLLibrary`（控件）、`LWJGL`、原生 JNI（SDL、JLI、driver hook、vkshim 等）。不再只是简单“Pojav 套壳”。
 3. **ZL2 是另一条活跃分支**：Jetpack Compose 全新 UI + 自定义游戏后端整合，最后核查提交为 **2026-12-24**，开发非常活跃。进程模型、驱动/渲染插件体系、Vulkan 检测器与 FCL 高度相似（共享部分代码血统，如 `VulkanCapabilities`/`VulkanDependency`/`vulkan_checker.c`、`kopper-zink`、`MobileGlues` AAR、`libvulkan_freedreno.so`），且带有自己的 `LWJGL` 源码/patches 与 `PetLib`。
 4. **Minecraft 官方自身已引入实验性 Vulkan**：2026-06-16 正式版 **26.2** 加入官方 Vulkan 后端，官方版本已进入 **26.4.1**（2026-12-17，要求 **Java 25**）。因此 2026 年底立项的下一代启动器，不能把图形路线只押注在“GL4ES vs Zink vs VulkanMod”老三样上，而必须原生支持官方 Vulkan 后端、转译后端和 Mod 渲染器之间的正交组合。
@@ -104,7 +104,7 @@
     4. `hookLibDir` 传错会返回非空句柄但 hook 实际失败或回落原驱动/枚举 0 设备——印证**句柄非空不能当驱动生效证据**。
   - 子模块 `lib/linkernsbypass`（bylaws/liblinkernsbypass）在克隆时需 `--recursive` 单独收集 LICENSE 与源码审查。
 - **Turnip（Mesa freedreno Vulkan）**：Mesa 开源、MIT 许可证；对接高通 **KGSL** 内核接口（交叉编译 meson 参数 `-Dvulkan-drivers=freedreno -Dfreedreno-kmds=kgsl`）。A6xx/A7xx 支持成熟，新 A8xx 系列需社区补丁构建（如社区 Turnip CI 对 Gen8 芯片的补丁打包，检索到 `minApi:28` 的 AdrenoTools 包示例）。风险：某些社区 Turnip 包是改 hex/补丁版本，稳定性不一，必须记录构建来源、Mesa 版本、补丁说明与 SHA-256。
-- **PanVK（Mesa panvk / `libvulkan_panfrost.so`）**：Mesa MIT；面向 Mali Midgard/Bifrost/Valhall 的 Vulkan 实现。与 Turnip 不同，Mali 设备上的内核 KMD（`mali_kbase`）版本与 ioctl 兼容性是关键约束；部分老 Mali 内核驱动与新版 PanVK 用户态无法直接匹配，因此**不能用 AdrenoTools 的“换 Turnip 包”思维承诺 Mali 普遍可用**。第一阶段仅支持导入/静态识别与明确的实验白名单机制。
+- **PanVK（Mesa panvk / `libvulkan_panfrost.so`）**：Mesa MIT；面向 Mali Midgard/Bifrost/Valhall 的 Vulkan 实现。与 Turnip 不同，Mali 设备上的内核 KMD（`mali_kbase`）版本与 ioctl 兼容性是关键约束；部分老 Mali 内核驱动与新版 PanVK 用户态无法直接匹配，因此**不能用 AdrenoTools 的“换 Turnip 包”思维承诺 Mali 普遍可用**。第一阶段仅支持导入/静态识别与明确的实验白名单机制。**2026-12-26 追加核查已覆盖 4 支 PanVK 仓库实例与本机 MT6991 环境，见 §2.2.8 / §2.2.9 与 §2.5 上游基线清单。**
 - **FCL/ZL2 的 `androidnsbypass` + `linkerhook`**（源码树内）：相比直接链接 libadrenotools，FCL 选择自维护一套 linker namespace 逃逸/绕过 + `android_dlopen_ext` hook + `vkshim`，通过环境变量指定 `DRIVER_PATH`/`DRIVER_LIB`。**推荐把它作为重点对比基准**：它是针对 MC 场景裁剪且正在随 FCL 维护的活跃代码，但其内部依赖 Android 私有 linker 数据结构/符号偏移（namespace bypass），Android 大版本升级时有失效风险——必须用隔离 `:probe` 进程探测与特性开关保护，提供“不支持自定义驱动时自动退回系统驱动”安全通道。
 
 ### 2.2.6 JRE / OpenJDK 构建项目
@@ -127,6 +127,83 @@
   - 现名/制品：**Backdrop**，Maven `io.github.kyant0:backdrop:2.0.2`，Compose Multiplatform（Kotlin Multiplatform），minSdk 21；README 明确说明它是 backdrop 效果库、**不含高层组件**。
   - 对本项目的结论：视觉参数与形变/折射思路可参考；代码**不能直接给 Flutter 用**。若未来在主 UI 局部使用原生 Compose 视图嵌入液态玻璃，会增加 Compose 运行时体积与 Hybrid Composition 复杂度且 Flutter 与 Compose 模糊上下文跨层不一致，**不推荐**。推荐 Flutter 主题层按设计 Token 自研轻量玻璃材质，提供 `disabled/blurOnly/fullGlass` 三档性能档。
 
+### 2.2.8 Mali / PanVK 驱动生态（2026-12-26 追加核查，一手 API + README 直读）
+
+核查方式：已认证 GitHub REST API（`/repos`、`/repos/*/contents`、`/repos/*/releases`）+ 仓库 README 原文，全部落盘于本机 `/root/survey/`，未采用二手传言。
+
+**结论先行**：Mali 侧与 Adreno/Turnip 完全不是一回事 —— PanVK 跑在厂商的 **`mali_kbase`** 内核驱动上，用户态 `.so` 必须与内核 **uAPI 版本**匹配。四支仓库全部处于「单人/小团队 + 单机型验证」阶段，无一提供「装上就通用」的保证。因此本项目对 Mali 的立场**不变**：实验白名单 + 真机逐项验证 + 硬回退系统驱动，**不因上游 README 的宣传而升级为承诺能力**（DEVELOPMENT_RULES 红线）。
+
+| 仓库 | ★ | 许可证（contents API 实测） | 分支 / HEAD | 最后推送 | 形态 |
+| --- | --- | --- | --- | --- | --- |
+| `zenithblue-oss/panvk-kbase-android` | 238 | **无单一 SPDX**：无 `LICENSE`，有 `NOTICE.md`(11739B) + `LICENSES/`(6169B) | main / `f9db75de5ee7` | 2026-12-26 | 源码 + Release 二进制 |
+| `JimVulkan/mali-panvk` | 197 | **MIT**（`LICENSE` 200 / 2423B，另有 `LICENSES/` 8421B） | main / `f43437501d8c` | 2026-12-16 | 源码 + Release 二进制 |
+| `faux123/panvk-faux123-driver-rp4pro` | 43 | **MIT 文本**（`LICENSE` 200 / 2768B；API SPDX 报 NOASSERTION 属识别失败） | main / `e378c41bee1a` | 2026-12-23 | 补丁 + adpkg 包 |
+| `MrClone22/PanVK-Mali` | 5 | **无任何 LICENSE 文件**（LICENSE/LICENSE.md/LICENSE.txt/NOTICE.md/LICENSES 全部 404） | main / `9052ab34f9d9` | 2026-12-26 | **仅 docs/tools + Release 二进制，源码未发布** |
+| `K11MCH1/AdrenoToolsDrivers` | 5242 | **无任何 LICENSE 文件**（5 个候选路径全部 404，仅 README） | main / `c8b8dbdedada` | 2026-11-08 | 驱动归档（Adreno 为主） |
+
+#### ① `zenithblue-oss/panvk-kbase-android` —— 通用包来源（本机候选之一）
+
+- 定位（README）：独立开源 Mesa PanVK，**直接与 Android 专有 `mali_kbase` 通信**，免 root。
+- 覆盖矩阵明确 `v12, v13 | 5th Gen | Immortalis-G720, G925`（README 第 71 行）→ **本机 Immortalis-G925（Panfrost v13, CSF）在覆盖范围内**。
+- 验证深度：README 称 PanProbe 1.4.0 曾达 **49/49**（Mali-G52/G720/**G925**/G1-Ultra），1.3.2 为 41/41。成绩来自**作者侧其它整机**，不是本机。
+- **已知问题原文（README 第 113 行，`[已验证-上游源码]` 引用）**：
+  > `v11 to v13 with a kbase uAPI below 1.34: a game that nearly fills the memory can hang the GPU (seen in Fallout 4). Driver git-521d5e60aa makes this much less likely, but it can still happen when the phone has no memory left at all. PANVK_KBASE_TILER_IR=0 in the environment of the game avoids it, but heavy geometry gets slower.`
+  → 本项目动作项：**必须先把本机 MT6991 `mali_kbase` 的 uAPI 版本取到**（是否 ≥ 1.34）。若 < 1.34，该风险直接命中 v13；验收脚本必须内置 `PANVK_KBASE_TILER_IR=0` 规避开关与「内存近乎吃满」压力场景。
+- 其它已知限制：v10 待测、v15 不完全支持、`12_2` 为硬件不支持（非驱动缺陷）。
+- **许可证结构（重要）**：`NOTICE.md` 明写不是单一 MIT；`LICENSES/` 含 Apache-2.0、GPL-2.0、Linux-syscall-note、MIT、bcn_layer-MIT；其中 Arm `mali_kbase` UAPI 头为 **GPL-2.0 WITH Linux-syscall-note**（vendored）。→ 登记时**整仓不得标 MIT**，须按 `NOTICE.md` 分项登记（见 §2.3）。
+- Release：`panvk-kbase-v27.0.0`（2026-12-26）= `libvulkan_panfrost-android-aarch64.so` 29.78 MB + `SHA256SUMS` + `panfrost_icd.aarch64.json` + 同一 `.so` 的 6 种封装 `*.adpkg.zip`（各 9.69 MB：adrenotools / bannerlator / cmod / gamehub / ludashi / winlator）；上一版 `panvk-kbase-v26.3.1` 的 adrenotools 包累计下载 53962 次（生态热度证据）。
+
+#### ② `JimVulkan/mali-panvk` —— **唯一源码可审计**的一支
+
+- 支持表（README 第 13 行）：`Valhall and 5th generation with the command stream frontend | Mali-G610, G710, G615, G715, G720, Immortalis-G925, Mali-G1-Ultra | 1.4 | tested on G720, G925 and G1-Ultra`。
+- 实测机型列表含 `Galaxy Tab S11 (Immortalis-G925, MediaTek Dimensity 9400+)` —— 与本机 **同 GPU 同 SoC 族**，但整机/内核/固件不同，**不能当作本机结论**。
+- 明确未做（README 第 44 行）：**sparse resources（kbase 无法重映射 GPU 页）→ Direct3D 12 止步 feature level 11_0/11_1**；mesh shader 硬件不存在。`PANVK_FORCE_IDVS=1` 可在 Bifrost 重新开启 index-driven vertex shading。
+- 构建约束：**NDK r29 或更新**（r28 在 gralloc 代码编译失败）、LLVM/clang 21 已测；`GRALLOC=0 ./build.sh` 可完全去掉 gralloc 后端；gralloc 附 66 个 AOSP 头（Apache-2.0，`android/gralloc/NOTICE.md` 逐个登记）+ linker stub 名单（`stubs.txt`/`mkstubs.py`）。
+- README 自陈「开发中大量使用 AI 工具，每个改动都在真实硬件上构建与测试」→ 对本项目的含义：AI 参与开发不构成问题，但**结论必须由我们自己真机复核**。
+- Release：`v1.7.0`（2026-12-16）`mali-panvk-27.0.0-devel-r11.zip` 4.44 MB（另有 glibc / wayland 变体）；`v1.6.0` r10 单包下载 130630 次。
+
+#### ③ `faux123/panvk-faux123-driver-rp4pro` —— 覆盖不到本机机型
+
+- 定位：Retroid Pocket 4 Pro（Mali-G77）免 root 驱动包；其 `mali_kbase` 支持补丁来自 **`zenithblue-oss/panvk-kbase-android` release `v0.1.0-rc4`（`5b87b74`）**；工具链 NDK 27.3、API 29。
+- 自我定位极保守（README 原文）：`This is an early, experimental driver. It is not conformant, ...`；`Everything here is verified on one device: my Retroid Pocket 4 Pro, Mali-G77`。
+- 同系列另有 4 个机型分仓（ace / pixel7 / rp4pro / rg556 ↔ G610 / G710 / G77 / G57）；运行时读 GPU + 芯片 + 内核驱动，只启用该机型需要的修正。
+- Release：`v2.0.0` `panvk_faux123_universal_v2.0.0.adpkg.zip` 6.34 MB；历次单包下载量 6k～45k。
+- **对本项目判定**：`universal` 是作者对多机型的合并策略，**不是对 Immortalis-G925 的支持声明** → 仅作参考实现，不作本机候选。
+
+#### ④ `MrClone22/PanVK-Mali` —— 唯一专攻本机 SoC，但**无许可证、无源码**
+
+- 定位：把 Mesa 27 PanVK 移植到 **Mali-G925 Immortalis MC12（MediaTek MT6991）**，跑在厂商 kbase CSF 上；kbase CSF 后端取自 `JimVulkan/mali-panvk`，再叠加 MT6991 专用修正（README 第 56 行）。
+- README 第 29 行原文：**`The source and patches are not published yet.`** → 不发布源码。
+- **contents API 实测：5 个许可证候选路径全部 404** → 对我们而言等于「许可证缺失/待确认」：既不能随产品分发、也无法审计。**在作者补充许可证或明确授权前，只能作为本机实验性对照物，禁止进入发行链路。**
+- Release：`panvk-mesa27-adrenotools-r2.zip` 5.61 MB（2026-12-26，下载 1 次）；r1（2026-12-16，下载 184 次）。
+- 价值：「同 SoC 同 GPU 已有人在跑」的最强存在性证据 → 值得做本机 A/B 对照（vs zenithblue 通用包），但必须带许可证与来源标签登记。
+
+#### ⑤ 链接更正：`bylaws/AdrenoToolsDrivers` → 实际为 `K11MCH1/AdrenoToolsDrivers`
+
+- 用户提供的 `bylaws/AdrenoToolsDrivers` 经 API 实测 **404**（该路径不存在）。
+- 现网活跃者是 **`K11MCH1/AdrenoToolsDrivers`**（5242★，HEAD `c8b8dbdedada`，最后推送 2026-11-08）。
+- README 原文自述：`I'm not a programmer. Therefore I do NOT make/code the drivers. Mesa does. I merely "compile" them.` 面向 **Skyline / Strato / Vita3K / Dolphin / PPSSPP / Winlator Bionic**；Qualcomm 驱动「从高通设备提取」，Turnip「编译自 Mesa」。
+- 许可证：**根目录无 LICENSE（5 路径全 404）** → 再分发许可需逐二进制追溯（Turnip 本体为 Mesa MIT；提取出的 Qualcomm 驱动受高通闭源条款约束）。
+- **对本项目判定**：属 **Adreno/Turnip 生态，与我们的 Mali 主线无关**，也不提供 Mali/PanVK 驱动。仅参考其分发形态与命名习惯（`.adpkg`、按 GPU 家族归档）。**禁止把 Qualcomm 提取驱动纳入任何发行物。**
+
+### 2.2.9 本机 Mali 环境实测（iQOO V2507A / MT6991，2026-12-26，KSU root shell）
+
+| 项 | 实测值 | 证据标签 |
+| --- | --- | --- |
+| `ro.hardware.vulkan` | `mali` | `[已验证-本机]` |
+| `ro.board.platform` | `mt6991` | `[已验证-本机]` |
+| Android 版本 | 16 | `[已验证-本机]` |
+| `/sys/class/misc/mali0/device/gpuinfo` | `Mali-G925-Immortalis 12 cores r0p1 0x0D080300` | `[已验证-本机]` |
+| 内核模块 | `mali_kbase_mt6991_r49`、`mali_mgm_mt6991_r49`、`mali_prot_alloc_mt6991_r49` | `[已验证-本机]` |
+| `/vendor/lib64/hw/vulkan.mali.so` | → `mt6991/vulkan.mali.so` | `[已验证-本机]` |
+| `/dev/dri` | 不存在（Panfrost 主线的 `/dev/dri` 呈现路径不适用，走 kbase `/dev/mali0`） | `[已验证-本机]` |
+| `core_mask` / `fw_timeout` | `0xEE0077` / `1775` | `[已验证-本机]` |
+| `/sys/module/mali_kbase/version` | **空** | `[已验证-本机]` |
+| dmesg 中的 DDK/uAPI 版本行 | 未出现（仅有 `mali 48000000.mali: Invalid PTE found @ level 2/3` 类告警） | `[已验证-本机]` |
+| **kbase uAPI 版本（1.34 阈值判定所需）** | **尚未取得** | `[待验证-真机]` |
+
+**取数办法（待做，列入下一步）**：① 写最小 native 探针调用 kbase 的 `KBASE_IOCTL_VERSION_CHECK` / `GPU_INFO`（可与 `DeviceProbe.apk` 的 `:probe` 进程合并）；② 或用本机厂商内核源码的 Kbuild 版本号反推（MTK 侧一般不公开）。**该结论未取得前，Mali 自定义驱动不得作为默认可选项。**
+
 ---
 
 ## 2.3 许可证兼容与复用风险总表
@@ -141,6 +218,11 @@
 | libadrenotools | BSD-2-Clause | 静态/动态链接 native hook | 保留 BSD 版权与免责声明；`linkernsbypass` 子模块许可证一并保留 |
 | OpenJDK | GPL-2.0 + Classpath Exception | 独立 JRE 运行时包随游戏 JVM 使用 | 不修改 OpenJDK 类库则 Classpath Exception 保障游戏字节码不被传染；修改 HotSpot 源码则修改部分开源；附带完整 OpenJDK LICENSE |
 | LWJGL | BSD-3-Clause | Java jar + native `.so` | 保留 LWJGL 版权；**上游定制 LWJGL-Pojav / LWJGL-Boat / ZL2 LWJGL patches 也要检查其各自 LICENSE**（仓库中 `LWJGL` 目录随宿主 GPL 发布，但其上游 Java 源码为 BSD-3，需清晰区分文件来源） |
+| panvk-kbase-android（zenithblue-oss） | **混合许可**：Mesa MIT + Apache-2.0 + **GPL-2.0 WITH Linux-syscall-note**（Arm `mali_kbase` UAPI 头，vendored）；无单一 SPDX | 作为可选驱动包（`.so` / `.adpkg.zip`）按需下载，不改名冒称官方 Mesa 构建 | 必须按 `NOTICE.md` 分项登记并随包附带 `LICENSES/` 全部文本；明文禁止整仓标 MIT |
+| mali-panvk（JimVulkan） | **MIT**（另含 AOSP 头 Apache-2.0，逐个登记于 `android/gralloc/NOTICE.md`） | 可源码编译集成或使用其 Release | 保留 MIT 文本与 `LICENSES/`、AOSP 头版权；不得声称 conformant |
+| panvk-faux123-driver-* | **MIT 文本**（GitHub API SPDX 报 NOASSERTION，属识别失败，以仓库 `LICENSE` 原文为准） | 仅作参考实现，不随本项目发行物分发 | 保留 MIT 文本；其 README 自陈非 conformant、仅单机验证 |
+| PanVK-Mali（MrClone22） | **许可证缺失**（无任何 LICENSE 文件，且源码未发布） | **不进入发行链路**，仅限本机实验对照 | 需作者授权/补许可；否则不得分发其二进制，文档中须标注“来源不可审计” |
+| AdrenoToolsDrivers（K11MCH1） | **许可证缺失**（根目录无 LICENSE） | 不作为依赖、不纳入任何发行物 | 仅参考分发形态；内含高通提取驱动，受闭源条款约束，**禁止再分发** |
 | 模组本体（Axiom 等） | 各自许可（Axiom 为专有 EULA） | 启动器只提供用户本地文件兼容补丁/配置，不分发模组本体 | 严禁插件市场提供 Axiom 下载文件、破解商业授权或绕过 EULA |
 
 ---
@@ -157,3 +239,42 @@
 4. **驱动加载**：第一阶段完成静态与契约层；真机优先验证 **FCL `androidnsbypass`/linkerhook 派生方案**（活跃维护、与 MC 检测链耦合完整）与 **libadrenotools**（BSD 许可清晰但上游 master 更新较慢且要求 `useLegacyPackaging=true`）两条路线的可比原型，在第二阶段用数据选定主线。保留回退系统驱动的硬开关。
 5. **插件安全**：APK native 插件引入或参考 **VPL（LGPL-3.0）**；文件型驱动/资源/超分插件采用我们自己的 **Manifest + SHA-256 + Ed25519 签名 + 权限门控**（PoC 已在 `tests/phase1/plugin` 跑通）。
 6. **UI 与主题**：Flutter 稳定新版 + 原生控制面；设计 Token 主题系统；液态玻璃作为后续纯 Flutter 可选主题，不绑定 Compose Backdrop 库。
+7. **Mali / Immortalis-G925 驱动（本项目机型 D-A）**：第一阶段只做「识别 + 实验白名单 + 可回退」。候选顺序：`JimVulkan/mali-panvk`（MIT、源码可审计、支持表含 Immortalis-G925）→ `zenithblue-oss/panvk-kbase-android`（通用包 + PanProbe 生态，但须按 `NOTICE.md` 分项合规并处理 uAPI<1.34 的 GPU hang 风险）→ 自行固定 Mesa commit 构建。`MrClone22/PanVK-Mali`（无许可证、无源码）与 `faux123` 系列（未覆盖 G925）**不作为发行候选**。**必须先取到本机 kbase uAPI 版本再谈真机验收**；系统 Mali 驱动保持默认与硬回退。
+---
+
+## 2.5 上游基线清单（Upstream Baseline Manifest，固定 commit，可机器读取）
+
+固定规则：本表是「本项目引用/参考的每一个上游」的唯一登记入口。新增上游必须先在此追加一行，后写入代码或构建流程；未登记不得引入。证据标签口径遵循 `AI_CONTEXT/DEVELOPMENT_RULES.md`（`[已验证-本机]` / `[已验证-上游源码]` / `[待验证-真机]`）。许可证列以仓库内**实际文件**为准，不以 API 的 SPDX 字段为准。采集日期均为 2026-12-26。
+
+### 2.5.1 启动器 / 后端 / UI 上游
+
+| 上游 | 引用形态 | 固定版本（commit / tag） | 许可证（实测） | 本项目用途 | 证据标签 |
+| --- | --- | --- | --- | --- | --- |
+| `PojavLauncherTeam/PojavLauncher` | 只读参考（已归档） | `b12ad048157b`（2025-09-23，archived=true） | LGPL-3.0 | 历史基线、JREUtils/JLI_Launch 进程内启动思路 | `[已验证-上游源码]` |
+| `AngelAuraMC/Amethyst-Android` | 优先复用/派生 | `9423d6054115`（2026-11-24） | LGPL-3.0 | LWJGL bionic 适配、native hooks、JRE 打包经验 | `[已验证-上游源码]` |
+| `FCL-Team/FoldCraftLauncher` | 借鉴/合规复用 | `b39b64cbad0b`（2026-12-26） | GPL-3.0 | FCLCore 下载 Range 状态机、driver hook namespace、VulkanCheck 思路 | `[已验证-上游源码]` |
+| `ZalithLauncher/ZalithLauncher2` | 仅借鉴交互与进程模型 | `be191e5d7c31`（2026-12-24） | GPL-3.0 + §7 | JvmService 独占安装器设计（需修正为按实例加锁）、输入/指针资产 | `[已验证-上游源码]` |
+| `Kyant0/AndroidLiquidGlass`（Backdrop 2.0.2） | 仅参考视觉与形变参数 | `28df770f7a7b`（分支 `kmp`） | Apache-2.0 | Flutter 主题层的液态玻璃设计 Token 来源 | `[已验证-上游源码]` |
+| `ZalithLauncher/VerifiedPluginLoad` | 可作库使用 | `9bda9d9`（前次采集） | LGPL-3.0 | APK 插件 native 加载授权（fail-closed + Ed25519） | `[已验证-上游源码]` |
+
+### 2.5.2 图形 / 驱动上游（本轮新增）
+
+| 上游 | 固定版本 | 许可证（实测文件） | Release 资产（本轮核对） | 本项目用途 | 证据标签 |
+| --- | --- | --- | --- | --- | --- |
+| `JimVulkan/mali-panvk` | `f43437501d8c` / v1.7.0 | MIT（`LICENSE` 2423B）+ AOSP 头 Apache-2.0 | `mali-panvk-27.0.0-devel-r11.zip` 4.44 MB | **Mali 首选候选**（源码可审计，支持表含 Immortalis-G925） | `[已验证-上游源码]` |
+| `zenithblue-oss/panvk-kbase-android` | `f9db75de5ee7` / panvk-kbase-v27.0.0 | **混合**（`NOTICE.md` + `LICENSES/`，含 GPL-2.0 WITH Linux-syscall-note） | `libvulkan_panfrost-android-aarch64.so` 29.78 MB + `SHA256SUMS` + 6 种 `*.adpkg.zip` 各 9.69 MB | Mali 候选之二（通用包 + PanProbe 生态）；需按 NOTICE 分项合规 | `[已验证-上游源码]` |
+| `faux123/panvk-faux123-driver-rp4pro` | `e378c41bee1a` / v2.0.0 | MIT 文本（API 报 NOASSERTION） | `panvk_faux123_universal_v2.0.0.adpkg.zip` 6.34 MB | 仅参考实现（基线为 G77，未覆盖 G925） | `[已验证-上游源码]` |
+| `MrClone22/PanVK-Mali` | `9052ab34f9d9`（r2） | **缺失**（无 LICENSE，源码未发布） | `panvk-mesa27-adrenotools-r2.zip` 5.61 MB | 仅本机 A/B 实验对照，**禁止进入发行链路** | `[已验证-上游源码]` |
+| `K11MCH1/AdrenoToolsDrivers` | `c8b8dbdedada` | **缺失**（无 LICENSE） | —（归档仓，无本项目可用 Mali 资产） | 仅参考分发形态；**含高通提取驱动，禁止再分发** | `[已验证-上游源码]` |
+| Mesa（`src/gallium/drivers/zink`、panvk） | GitLab project id=176，默认分支 main，`VERSION`=27.0.0-devel（最新活动 2026-12-26） | MIT | —（自建） | Zink/Kopper 与 PanVK 的上游源码基线 | `[已验证-上游源码]` |
+
+### 2.5.3 本机环境基线（非上游，供对照）
+
+| 项 | 值 | 证据标签 |
+| --- | --- | --- |
+| 机型 / SoC / GPU | iQOO V2507A / MT6991 / Mali-G925-Immortalis 12 cores r0p1 | `[已验证-本机]` |
+| 内核模块 | `mali_kbase_mt6991_r49`（KSU root，Android 16） | `[已验证-本机]` |
+| kbase uAPI 版本 | **未取得**（sysfs 为空、dmesg 无相关行） | `[待验证-真机]` |
+| PanVK 加载 / PanProbe 运行 | 未执行 | `[待验证-真机]` |
+
+**维护约定**：每轮调研后在本节追加/刷新行并提交（Conventional Commits：`docs(survey): ...`）；同一上游版本变动时必须同时更新 commit 与 Release 资产名，不允许只改星标数。
