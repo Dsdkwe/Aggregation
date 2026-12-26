@@ -1,0 +1,51 @@
+name: phase1-ci
+
+# T-11 云端/沙箱构建与验证基线（第一段）：
+# 在 GitHub Actions（Ubuntu 24.04 运行器）上重放第一阶段七组验证。
+# 说明：
+#   - 本工作流**不**做 Android APK 构建（T-11 未完成，需 SDK/NDK 缓存策略定案）。
+#   - 本机样本探针（TURNIP_SO / DH_COMPAT_AAR）在云端不存在，对应套件按脚本设计记 skipped 而非失败。
+#   - 报告写到 tests/phase1/reports/ 并作为 artifact 上传；文档重写仅发生在运行器内部，不回写仓库。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phase1-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Toolchain versions
+        run: |
+          uname -a
+          python3 --version
+          java -version
+          javac -version
+          bash --version | head -1
+
+      - name: Run phase-1 verification suites
+        run: bash tests/run_phase1_tests.sh
+
+      - name: Upload verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1-reports
+          path: tests/phase1/reports/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "generatedAtUtc": "2026-12-26T10:29:35.787204+00:00",
-  "durationMs": 7916,
+  "generatedAtUtc": "2026-12-26T10:36:36.263100+00:00",
+  "durationMs": 6755,
   "git": {
-    "commit": "ff377af20e6ec24a211c9058faa5908f7b43565e",
+    "commit": "9aa2b0d924baecc1b3b218f384cf7241e02f4b59",
     "workingTreeDirty": true
   },
   "environment": {
@@ -65,10 +65,10 @@
         "failures": 0,
         "errors": 0,
         "skipped": 1,
-        "durationMs": 581.75,
+        "durationMs": 596.05,
         "failedTests": []
       },
-      "stderrTail": "test_zgc_supported_on_jdk20 (test_jvm_gc_probe.RealJvmOnSandboxTests.test_zgc_supported_on_jdk20) ... ok\n\n----------------------------------------------------------------------\nRan 12 tests in 0.582s\n\nOK (skipped=1)"
+      "stderrTail": "test_zgc_supported_on_jdk20 (test_jvm_gc_probe.RealJvmOnSandboxTests.test_zgc_supported_on_jdk20) ... ok\n\n----------------------------------------------------------------------\nRan 12 tests in 0.596s\n\nOK (skipped=1)"
     },
     {
       "id": "T-08",
@@ -82,7 +82,7 @@
         "failures": 0,
         "errors": 0,
         "skipped": 1,
-        "durationMs": 1.18,
+        "durationMs": 0.83,
         "failedTests": []
       },
       "stderrTail": "test_real_fcl_turnip_binary (test_elf_inspector.RealTurnipSampleTests.test_real_fcl_turnip_binary) ... skipped 'external Turnip sample not available at /root/.codebuddy/artifact/2f8a7d30-9c21-4f0b-1da7-30f3e0779000/upstream-src/fcl/FCL/src/main/jniLibs/arm64-v8a/libvulkan_freedreno.so'\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nOK (skipped=1)"
@@ -99,10 +99,10 @@
         "failures": 0,
         "errors": 0,
         "skipped": 0,
-        "durationMs": 1423.12,
+        "durationMs": 1120.83,
         "failedTests": []
       },
-      "stderrTail": "test_zip_slip_and_absolute_path_and_symlink_rejected (test_range_download.RangeDownloadTests.test_zip_slip_and_absolute_path_and_symlink_rejected) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.423s\n\nOK"
+      "stderrTail": "test_zip_slip_and_absolute_path_and_symlink_rejected (test_range_download.RangeDownloadTests.test_zip_slip_and_absolute_path_and_symlink_rejected) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 1.121s\n\nOK"
     },
     {
       "id": "T-10",
@@ -116,10 +116,10 @@
         "failures": 0,
         "errors": 0,
         "skipped": 0,
-        "durationMs": 2204.32,
+        "durationMs": 1665.16,
         "failedTests": []
       },
-      "stderrTail": "test_trust_list_rollback_rejected (test_plugin_manifest.Ed25519PluginTests.test_trust_list_rollback_rejected) ... ok\n\n----------------------------------------------------------------------\nRan 11 tests in 2.204s\n\nOK"
+      "stderrTail": "test_trust_list_rollback_rejected (test_plugin_manifest.Ed25519PluginTests.test_trust_list_rollback_rejected) ... ok\n\n----------------------------------------------------------------------\nRan 11 tests in 1.665s\n\nOK"
     },
     {
       "id": "T-10P",
@@ -133,10 +133,10 @@
         "failures": 0,
         "errors": 0,
         "skipped": 1,
-        "durationMs": 1225.93,
+        "durationMs": 982.98,
         "failedTests": []
       },
-      "stderrTail": "test_zip_slip_entry_rejected_even_if_unrelated (test_preinstall_bundle.PreinstallBundleTests.test_zip_slip_entry_rejected_even_if_unrelated) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.226s\n\nOK (skipped=1)"
+      "stderrTail": "test_zip_slip_entry_rejected_even_if_unrelated (test_preinstall_bundle.PreinstallBundleTests.test_zip_slip_entry_rejected_even_if_unrelated) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.983s\n\nOK (skipped=1)"
     },
     {
       "id": "T-05-GATE",

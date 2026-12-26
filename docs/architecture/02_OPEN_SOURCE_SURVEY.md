@@ -201,11 +201,9 @@
 | `/sys/module/mali_kbase_mt6991_r49/version` | `r49p1-03bet0 (UK version 1.30)`（先前读 `/sys/module/mali_kbase/version` 得空，因为真实模块名是 `mali_kbase_mt6991_r49`） | `[已验证-本机]` |
 | kbase 模块文件与 DDK | `/vendor_dlkm/lib/modules/mali_kbase_mt6991_r49.ko`（2,422,872 B），内嵌源码路径 `.../mt6991/mali_avalon/mali-r49p1/drivers/gpu/arm/midgard/...` → Arm DDK **r49p1** | `[已验证-本机]` |
 | dmesg 中的 DDK/uAPI 版本行 | 未出现（仅有 `mali 48000000.mali: Invalid PTE found @ level 2/3` 类告警） | `[已验证-本机]` |
-| **kbase uAPI（UK）版本** | **1.30**（低于 zenithblue 所述 1.34 阈值；口径一致性待 native 交叉验证） | `[已验证-本机]` + `[待验证-真机]` |
+| **kbase uAPI（UK）版本** | **1.30**（sysfs 与 `KBASE_IOCTL_VERSION_CHECK` ioctl 双路一致，见 §2.2.11；低于 zenithblue 所述 1.34 阈值） | `[已验证-本机]` |
 
-**取数办法与当前结论**：sysfs `version` 字段已直读到 `r49p1-03bet0 (UK version 1.30)`（DDK r49p1）。该字段是 kbase 对外导出的内核-用户态接口（UK）版本，与社区所说的 "kbase uAPI" 口径高度吻合，因此 **本机大概率落在 zenithblue 记录的 uAPI < 1.34 风险带内（本机 G925 = panvk v13）**。剩余待做：用最小 native 探针 `KBASE_IOCTL_VERSION_CHECK` / `GPU_INFO` 做一次交叉验证（可与 `DeviceProbe.apk` 的 `:probe` 进程合并）。**在该风险未规避前，Mali 自定义驱动不得作为默认可选项，仅走实验白名单；已知缓解开关 `PANVK_KBASE_TILER_IR=0`（重几何会变慢）。**
-
-
+**取数办法与结论**：sysfs 字段 `version` = `r49p1-03bet0 (UK version 1.30)`（DDK r49p1）；2026-12-26 又用最小 native 探针（`tools/kbase-probe/kbase_ver_probe.c`）调 `KBASE_IOCTL_VERSION_CHECK`（CSF 变体 nr 52）交叉验证，内核回写 `major=1 minor=30`，与 sysfs 完全一致（详见 §2.2.11）。因此 **本机确实落在 zenithblue 记录的 uAPI < 1.34 风险带内（本机 G925 = panvk v13）**。**在该风险未规避前，Mali 自定义驱动不得作为默认可选项，仅走实验白名单；已知缓解开关 `PANVK_KBASE_TILER_IR=0`（重几何会变慢）。**
 ### 2.2.10 本机已安装的第三方渲染器插件实测（一手数据，2026-12-26）
 
 本轮 `pm list packages` 发现：本机已存在 **11 个 `com.mio.plugin.renderer.*` 插件 APK**（即“驱动以 APK 交付、宿主按插件选渲染器”的形态），另有 `com.android.angle` 与 `com.fcl.plugin.mobileglues.ap`。未找到对应宿主应用（`pm list packages | grep -i mio` 仅剩插件），推测为历史安装残留。
@@ -230,6 +228,28 @@
 **合规红线（不得依赖这些插件做分发）**：它们是第三方渠道安装的二进制，包内**无 LICENSE / NOTICE 文件**（`unzip -l` 未见），且正卡在 zenithblue 与 faux123 两支许可证义务上限；本机仅可用作**实验对照与包形态参考**，不得随本项目分发、也不得作为默认驱动来源。
 
 ---
+
+### 2.2.11 kbase uAPI 交叉验证与 PanVK 直载首测（真机实验，2026-12-26）
+
+工具：`tools/kbase-probe/`（`kbase_ver_probe.c` + `vk_probe.c`，只读探测，源码随仓库公开，构建方式见该目录 README）。
+
+**kbase uAPI = 1.30，双路一致** `[已验证-本机]`
+
+- `/sys/module/mali_kbase_mt6991_r49/version` = `r49p1-03bet0 (UK version 1.30)`
+- `KBASE_IOCTL_VERSION_CHECK` CSF 变体（`_IOWR(0x80, 52, struct kbase_ioctl_version_check)`）`rc=0` → `major=1 minor=30`；`/dev/mali`（JM 变体 nr 0 备用路径）本机不存在
+- `/dev/mali0` 权限为 `crw-rw-rw-`（0666）：**`su 2000` 普通 app UID 与 root 运行结果完全相同 → 探测不需要 Root 权限**
+- 结论：本机（G925 / panvk v13）确实落在 zenithblue 记录的 `uAPI < 1.34` GPU hang 风险带
+
+**zenithblue `panvk-kbase-v27.0.0` 直载可初始化** `[已验证-本机]`（不经 Vulkan loader、不经 AdrenoTools 包装）
+
+- 被测：release 资产 `Mesa-PanVK-Android-v27.0.0-521d5e60aa.adpkg.zip` 与 `-adrenotools.zip`（各 10.16 MB，本地 SHA-256 与上游 `SHA256SUMS` 一致）；内含同一 `libvulkan_panfrost.so` 31,221,680 B，SHA-256 `96529f74c4e7d2eb0200c557e50c887157823b50ef68b264abf36a5c70f63388`（与包内 `MANIFEST.json` 一致）；Mesa 27.0.0-devel git-521d5e60aa，`profile=universal-v6-v14`，`minApi=35`，`prerelease=true` / `published=false`，`bcCompatibility.included=false`
+- 结果：instance 1.4.370；1 个物理设备 `Mali-G925-Immortalis MC12`，`api=1.4.370`，`driverVersion=0x06863063`，`vendorId=0x13b5`，`deviceId=0xd8300015`；单 heap 8511 MB；2 个队列族；`vkCreateDevice` / `vkCreateBuffer` / `vkAllocateMemory` / `vkBindBufferMemory` / `vkDeviceWaitIdle` 全 `rc=0`；`su 2000` 结果与 root 一致
+- `PANVK_KBASE_TILER_IR=0` 重跑同样全 `rc=0`（`strings` 可见 30+ 个 `PANVK_KBASE_*` 可调项，含 `PANVK_KBASE_TILER_IR`）
+- 驱动自报警告：`panvk is not a conformant Vulkan implementation, testing use only.`
+
+**仍未覆盖** `[待验证-真机]`：Vulkan loader / AdrenoTools 包装路径下的驱动替换、`vkCreateAndroidSurfaceKHR` 真实窗口出图、长时高负载下 GPU hang 复现（1.30 风险带）、以及与 Minecraft 实例的帧率/兼容性对照。
+
+**对 ADR-0016 的影响**：uAPI 前置门禁从「未满足」变为「已满足（1.30 实测）」，但风险带结论**成立**，所以 PanVK 继续被限定在实验白名单，默认驱动与硬回退仍是系统 Mali。下一步真机压测必须带 `PANVK_KBASE_TILER_IR` 开/关两组对照。
 
 ## 2.3 许可证兼容与复用风险总表
 

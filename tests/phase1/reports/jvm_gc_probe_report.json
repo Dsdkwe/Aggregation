@@ -23,7 +23,7 @@
           "passedInitProbe": true
         }
       ],
-      "durationMs": 80.8
+      "durationMs": 80.4
     },
     "PARALLEL": {
       "collector": "PARALLEL",
@@ -44,7 +44,7 @@
           "passedInitProbe": true
         }
       ],
-      "durationMs": 81.12
+      "durationMs": 55.45
     },
     "ZGC": {
       "collector": "ZGC",
@@ -65,7 +65,7 @@
           "passedInitProbe": true
         }
       ],
-      "durationMs": 116.76
+      "durationMs": 89.5
     },
     "ZGC_GENERATIONAL": {
       "collector": "ZGC_GENERATIONAL",
@@ -95,7 +95,7 @@
           "generationalEvidence": "PrintFlagsFinal has no ZGenerational=true flag"
         }
       ],
-      "durationMs": 278.72
+      "durationMs": 264.73
     }
   }
 }

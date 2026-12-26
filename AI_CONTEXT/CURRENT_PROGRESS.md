@@ -56,12 +56,13 @@
 `[已验证-本机]`（iQOO V2507A）：`ro.hardware.vulkan=mali`、`ro.board.platform=mt6991`、`/sys/class/misc/mali0/device/gpuinfo` = `Mali-G925-Immortalis 12 cores r0p1 0x0D080300`、加载模块 `mali_kbase_mt6991_r49`（含 `mali_mgm_`/`mali_prot_alloc_`）、`/dev/dri` 不存在、`/sys/module/mali_kbase/version` 为空、dmesg 无 DDK/uAPI 版本行、`strings /vendor/lib64/libmali.so` 未取到 uAPI 信息。
 
 `[待验证-真机]`（未完成，严禁当作已完成）：
-- 本机 **kbase uAPI（UK）版本**：**已补到** `[已验证-本机]` —— `/sys/module/mali_kbase_mt6991_r49/version` = `r49p1-03bet0 (UK version 1.30)`（DDK r49p1；之前读错模块名 `mali_kbase` 才得空）。**1.30 < 1.34 阈值**，本机 G925 = panvk v13，恰好落在 zenithblue 记录的 GPU hang 风险带。仍待用 native 探针 `KBASE_IOCTL_VERSION_CHECK` / `GPU_INFO` 做一次交叉验证（标 `[待验证-真机]`）。
+- 本机 **kbase uAPI（UK）版本**：**已双路验证** `[已验证-本机]` —— sysfs `/sys/module/mali_kbase_mt6991_r49/version` = `r49p1-03bet0 (UK version 1.30)`；native 探针 `KBASE_IOCTL_VERSION_CHECK`（CSF 变体 nr 52）内核回写 `major=1 minor=30`，两路一致。**1.30 < 1.34 阈值**，本机 G925 = panvk v13，落在 zenithblue 记录的 GPU hang 风险带。探针源码已入仓库 `tools/kbase-probe/`，**非 root（`su 2000`）同样可跑**（`/dev/mali0` 为 0666）。
 - 本机已存在 11 个第三方 `com.mio.plugin.renderer.*` 驱动插件 APK（含 G925 专用 PanVK：`PanVK-kbase beta.13-d4 / Mesa 26.3.0-devel`），包内只有 `assets/*.json`（ICD 清单）+ 一个 `.so`，无 LICENSE 文件 → 仅可作**实验对照与包形态参考**，不得分发。其中带 `PANVK_KBASE_TILER_IR` 缓解开关的只有 `zenithblue.panvk` 一个。
+- `[已验证-本机]` zenithblue `panvk-kbase-v27.0.0`（Mesa 27.0.0-devel git-521d5e60aa，`libvulkan_panfrost.so` SHA-256 `96529f74…f63388`）**直载 smoke test 通过**：不经 Vulkan loader / AdrenoTools，`dlopen` 后 instance 1.4.370、设备 `Mali-G925-Immortalis MC12`（`vendorId=0x13b5`、`deviceId=0xd8300015`、`driverVersion=0x06863063`）、单 heap 8511 MB、`vkCreateDevice`/`vkCreateBuffer`/`vkAllocateMemory`/`vkBindBufferMemory` 全 `rc=0`；非 root 一致；`PANVK_KBASE_TILER_IR=0` 亦全 `rc=0`。仍未验：loader/AdrenoTools 包装路径、`vkCreateAndroidSurfaceKHR` 真窗口出图、长时高负载 GPU hang。
 - PanVK 在 iQOO V2507A 上经 AdrenoTools/自定义驱动路径能否加载；PanProbe 49/49 能否在本机复现；Vulkan/GLCapabilities 真实初始化结果。
 - FCL / ZL2 内 `kopper-zink-release.aar` 的精确源码 commit（T-19 门禁）。
 
-策略（已写入 ADR-0016）：系统 Mali 驱动保持默认与**硬回退**；PanVK 自定义驱动一律走实验白名单；uAPI 版本未取得前不做任何真机承诺。
+策略（已写入 ADR-0016）：系统 Mali 驱动保持默认与**硬回退**；PanVK 自定义驱动一律走实验白名单；uAPI 已取得（1.30，落在 < 1.34 风险带），但 loader/窗口/长时压测仍未验，白名单之外的任何真机承诺继续禁止。
 
 ## 第一阶段验证命令与结果
 
