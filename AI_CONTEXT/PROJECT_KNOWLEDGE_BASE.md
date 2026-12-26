@@ -123,3 +123,44 @@
 - **OpenGL 转换/实现后端**（仅当游戏走 OpenGL）：GL4ES/NG-GL4ES（GL→GLES）、MobileGlues（GL→GLES 3.2）、Zink（GL→Vulkan，Mesa）、ANGLE（GLES→Vulkan 或原生 GLES）、VirGL（虚拟 GPU 转译）。
 - **GPU 驱动**：系统 Vulkan/GLES 驱动（Qualcomm Adreno 闭源驱动、Mali 闭源驱动）或自定义用户态驱动（Turnip `libvulkan_freedreno.so`、实验性 PanVK `libvulkan_panfrost.so`）。
 - **超分（Upscale）**与**帧生成（Frame Generation）**：超分降低内部渲染分辨率再放大/重建细节；帧生成提高显示输出帧率，**不改变游戏模拟 tick 速率**。
+
+## 8. 2026-12-26 第二轮：UI 需求 v1.1、fork CI 事实与安全纪律
+
+### 8.1 UI 需求 v1.1（12 条，全文见 `docs/requirements/UI_REQUIREMENTS_ADDENDUM.md`）
+1. 横屏优先，主界面布局参考 ZL2。
+2. 主界面 4 锚点：右下角「开始游戏」；其上方版本选择器；选择器左侧实例设置齿轮；右上角全局设置齿轮。
+3. 全局设置与实例独立设置彻底分离。
+4. 全局设置与实例设置**均支持环境变量**。
+5. ADB 与 Root 各自独立全局管理页（不入实例设置）。
+6. 每实例可独立配置：OpenGL / Vulkan 原生直通 / OpenGL→Vulkan / GPU 驱动 / 超分 / 帧生成。
+7. 超分与帧生成各有 A 模式（渲染管线内）与 B 模式（画面捕获）。
+8. 下载源默认不内置，文本配置导入；须调研 ZL2 与 FCL 格式；须支持 GitHub 镜像源（调研结论：**未开始**）。
+9. Bongo Cat 以插件形式提供。
+10. 鼠标指针图片替换优先复用 ZL2 已有实现。
+11. 游戏视口保留圆角安全边距，且实时 F3 左上角信息可见。
+12. UI 使用 Flutter + 业务逻辑与主题分离 + 预留 Liquid Glass。
+
+⚠️ 第 12 条与 ADR-0017（fork ZL2 ⇒ Kotlin + Jetpack Compose）不可兼得 → 记为 **D-UI-01 待发起人裁决**；未裁决前不新建 Flutter 工程，第 12 条的实质要求（逻辑/主题分离、Liquid Glass 预留）保留并在 Compose 侧落实。
+
+### 8.2 fork `Dsdkwe/ZalithLauncher2` 与 CI 事实
+- `main` = `1df16e02ebb41e6642b058db916fbaace37b5894`（已含「构建矩阵裁剪为仅 arm64」+ AGENTS 补充）。
+- run `51941793992` = `completed success`，`jobs 1`（Build / build (arm64)），artifact `debug apk (arm64)` 215,349,309 B，id `17909198288`。
+- workflow id：`469080967` Build APK、`469080969` Build CI、`469080970` Android CI、`469110232` POC Unit Test。
+- **push 行为差异**：`main` 的 push 不自动产生 run（需 `workflow_dispatch`，返回 204）；`poc/**` 分支 push **会**自动触发。
+- **GitHub code search 对该 fork 未索引**（已知存在的串也 0 命中）→ 「全仓无引用」类结论只能靠本地 grep/tree 遍历，不得引用 code search。
+
+### 8.3 ZL2 源码事实更正（`[已验证-上游源码]`，本地快照 /root/survey/zl2）
+- `javaRuntime` / `jvmArgs` 的全局回退在**调用方**而非 `Version`：`GameLauncher.kt:162`（jvmArgs）、`GameLauncher.kt:362-363`（javaRuntime）、`JvmLauncher.kt:76-80`（useUserJvm 分支直接用 `GameSettings.jvmArgs`）。
+- `Version.kt:245/247/249` 三个 getter 无回退，仅返回 `versionConfig` 字符串。
+- `gameArgs` 在已检查的 4 个启动链文件中 **0 消费点**；`GameSettings` 原本**没有** `gameArgs`（本轮 PoC 新增）。；全仓核实**未完成**（受 code search 未索引限制）。
+- `app_build.gradle.kts` 已有 `testImplementation(libs.junit)`、`mockwebserver3`、`androidx.ui.test.junit4`、`testOptions.unitTests.isReturnDefaultValues = true` → 纯函数单测可在 CI 上跑。
+
+### 8.4 安全纪律（详见 ADR-0019）
+- token **不得**出现在脚本、日志、git 提交、命令行参数（`/proc/*/cmdline` 对同用户可读）。
+- 只存 `~/.git-credentials`（chmod 600）；脚本用 `sed -E 's#https://[^:]+:([^@]+)@.*#\1#'` 提变量，curl 用 `-H @header_file`。
+- 事件：`/root` 下 9 个 shell 脚本曾含明文 token（已脱敏为 `ghp_REDACTED`），运行中 curl 的 token 已 pkill 并改为 header 文件方式；token 视为**已泄露**，须发起人 Revoke + 新建 fine-grained PAT（仅 `Dsdkwe/Aggregation`、`Dsdkwe/ZalithLauncher2`；Contents/Actions R&W + Metadata R）。
+
+### 8.5 PoC 分支 `poc/setting-origin`（ADR-0018）
+- commit `39ec262b0eb6bcdc8b552eb38c97462f488c9be0`（基于 `main` `1df16e02`）。
+- 新增 `InstanceArgMerger.kt`（ArgMergeMode FOLLOW_GLOBAL / OVERRIDE / APPEND，key 归一化，tokenize/join 支持引号）、`InstanceArgMergerTest.kt`（12 个 JUnit 用例）、`.github/workflows/poc-unit-test.yml`；`Version.kt` 增 `resolveJavaRuntime/resolveJvmArgs/resolveGameArgs` 等（语义与原 getter 逐项等价）；`GameSettings.kt` 增 `gameArgs`。
+- **行为变化：无**（未改调用点）；**真机验证：无**；单测结论以 CI run 为准。

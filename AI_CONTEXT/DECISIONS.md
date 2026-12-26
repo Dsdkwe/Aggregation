@@ -140,7 +140,7 @@
 - **前置门禁（已满足，结论不变）**：2026-12-26 用最小 native 探针（`tools/kbase-probe/kbase_ver_probe.c`）调 `KBASE_IOCTL_VERSION_CHECK`（CSF nr 52）交叉验证，内核回写 `major=1 minor=30`，与 sysfs `r49p1-03bet0 (UK version 1.30)` 一致 → `UK/uAPI 1.30 < 1.34`，本机 G925 = panvk v13 **确实在 zenithblue 记录的 GPU hang 风险带**。同轮又用 `tools/kbase-probe/vk_probe.c` 对 zenithblue `panvk-kbase-v27.0.0`（Mesa 27.0.0-devel git-521d5e60aa，`libvulkan_panfrost.so` SHA-256 `96529f74…f63388`）做了直载 smoke test：instance 1.4.370、设备 `Mali-G925-Immortalis MC12`、`vkCreateDevice`/`vkCreateBuffer`/`vkAllocateMemory`/`vkBindBufferMemory` 全 `rc=0`（root 与非 root 一致，`PANVK_KBASE_TILER_IR=0` 亦通过）。**但** loader/AdrenoTools 包装路径、`vkCreateAndroidSurfaceKHR` 真实出图、长时高负载 GPU hang 复现仍未验 → 自定义 Mali 驱动继续只走实验白名单，不得作为用户可选项暴露，真机压测必须带 `PANVK_KBASE_TILER_IR` 开/关两组对照。
 - **构建依赖**：`JimVulkan` 需 NDK ≥ r29（r28 在 gralloc 代码处失败）；`faux123` 记录 NDK 27.3/API 29。若确定走自定义驱动，CI 需提供对应 NDK 版本。
 
-## ADR-0017：UI 技术基底裁决 —— fork ZalithLauncher2（Kotlin + Jetpack Compose），附录「采用 Flutter 实现」作废（Accepted — 发起人 2026-12-26 口头指示；建议发起人复核签字）
+## ADR-0017：UI 技术基底裁决 —— fork ZalithLauncher2（Kotlin + Jetpack Compose），附录「采用 Flutter 实现」作废（**Proposed / 待发起人复核签字** — 2026-12-26 口头指示，尚无书面签署）
 
 - **触发冲突**：`docs/requirements/UI_REQUIREMENTS_ADDENDUM.md` v1.0 第 1／8 节写「采用 Flutter 实现，UI 与业务逻辑分离」，但发起人同轮口头指示「ui 这边我让你直接看 zl2 启动器的 github 链接，基本上只要在它上面做一些小修改就行」。两者不可兼得。
 - **上游事实核查 `[已验证-上游源码]`（ZL2 = Kotlin + Jetpack Compose，无 Flutter）**：
@@ -162,3 +162,58 @@
 - **待办（裁决后执行）**：① 全局设置／实例设置的继承与覆盖模型如何落到 ZL2 现有 `Setting`/`Config` 体系；② 下载源改为「默认不内置 + 独立文本配置导入」需改造 ZL2 内置源与其格式（同时调查 FCL 下载源格式）；③ 上游 CI 的 5 架构 matrix 与本项目「仅 `arm64-v8a`」策略对齐。
 - **云端出包验证结论 `[已验证-上游源码]`（2026-12-26 11:22 UTC）**：fork CI run `51939571625` 状态 `completed success`，5 个架构 job（all／arm／arm64／x86／x86_64）全部 success，产出 artifact：`debug apk (arm64)` 205.4 MB（id `17908572746`）、`debug apk (all)` 389.5 MB（id `17907869868`）、arm 196.9 MB、x86_64 211.4 MB、x86 186.5 MB；Release 上传步骤按条件 skipped。→ **fork 无自有 secrets 即可稳定出 Debug APK**，云端构建路线成立。
 - **`applicationId` 变更安全性代码核实 `[已验证-上游源码]`**：`AndroidManifest.xml` 的 provider authority 全用占位符（`${packageName}.provider`、`${packageName}.document.provider`）；`provider/FolderProvider.java:79` 取 `context.getPackageName()`；全仓 code search 无写死 authority 字符串（唯 `zalithlauncher.v2` 命中在测试文件 `JvmExclusiveProcessTest.kt`）。→ 改包名不破坏 provider 链路（真机实装仍待验）。
+
+### ADR-0017 复核稿（2026-12-26 第二轮，助手整理，**未代签**）
+- **状态修正**：发起人本轮明确「ADR-0017 暂不视为已完成签署」。本条状态改为 **Proposed（待签字）**，此前文中出现的 "Accepted" 措辞以本行为准。
+- **过时内容修正**：上文「待办（裁决后执行）」第 ③ 项（上游 CI 5 架构 matrix 裁剪）**已完成**——fork commit `1df16e02ebb41e6642b058db916fbaace37b5894`，`strategy.matrix.arch = ["arm64"]`；`workflow_dispatch` run `51941793992` 为 `completed success`，`jobs 1`（仅 `Build / build (arm64)`），artifact `debug apk (arm64)` 215,349,309 字节（id `17909198288`）。
+- **仍未完成的两项待办**：① 全局/实例设置的继承与覆盖模型（本轮已开 PoC 分支，见 ADR-0018）；② 下载源「默认不内置 + 文本配置导入」改造与 FCL 格式调查。
+- **新的未决冲突（D-UI-01）**：发起人本轮指示「UI 需求」时再次写入「UI 使用 Flutter，业务逻辑和主题分离」。这与本条裁决（fork ZL2 ⇒ Kotlin + Compose）不可兼得，**仍为二选一**：
+  - 选 A（继续在 ZL2 上小改）⇒ Kotlin + Compose，Flutter 条款作废；
+  - 选 B（用 Flutter 新建 UI）⇒ ZL2 只能当参考，不能在 fork 上小改，等于推翻本条。
+  - 实质要求「业务逻辑与主题分离、为 Liquid Glass 预留主题能力」与选项无关，保留。
+- **待发起人签署（留空，不代填）**：
+  - 选择：☐ A（Kotlin+Compose / fork ZL2） ☐ B（Flutter 新建）
+  - 发起人签字：____________ 日期：____________
+
+## ADR-0018：实例设置「继承 / 覆盖」来源可见 + jvmArgs / gameArgs / javaRuntime 合并规则（Proposed — PoC 在分支 `poc/setting-origin`，待发起人评审）
+- **背景**：附录 §4 要求「实例独立设置必须能看出该项是继承全局还是本实例覆盖」。上游 ZL2 只有部分字段做了「空串回退全局」，且回退逻辑散落在 `Version` 与 `GameLauncher` 两处，UI 无法得知来源。
+- **上游事实（已核对源码，均在 fork `main` `1df16e02…`，文件已下载到本地 `/root/survey/zl2/`）**：
+  - `VersionConfig.kt:63-76`：`isolationType` 用 `SettingState{FOLLOW_GLOBAL, ENABLE, DISABLE}` 三态；`javaRuntime` / `jvmArgs` / `gameArgs` 都是 `String = ""`。
+  - `Version.kt`：`getRenderer/getDriver/getGraphicsApi/getRamAllocation/getControlPath/getCustomInfo/getTouchVibrateKind` 有全局回退；三态类字段通过 `versionConfig.isXxx()` 委托（内部 `SettingState.toBoolean(global)`，见 `VersionConfig.kt:235-249`）。
+  - **更正上一轮记录**：`javaRuntime` 与 `jvmArgs` 的全局回退**确实存在，但在调用方**——`GameLauncher.kt:162` `version.getJvmArgs().takeIf { it.isNotBlank() } ?: GameSettings.jvmArgs.getValue()`、`GameLauncher.kt:362-363` `version.getJavaRuntime().ifEmpty { GameSettings.javaRuntime.getValue() }`；而 `Version.getJavaRuntime()/getJvmArgs()` 本身只返回实例值。`JvmLauncher.kt:76-80` 的 `useUserJvm` 分支直接用全局 `GameSettings.jvmArgs`。
+  - `gameArgs` 在**已检查的 4 个启动链文件**（`GameLauncher/JvmLauncher/Launcher/GameLaunchFlow`）中**没有任何消费点**，只出现在 `VersionConfig`/`Version`/`StatefulVersionConfig`（存储与 UI）。GitHub code search 对本 fork 未索引（返回 0 命中，含已知串），因此**全仓核实未完成**。
+- **决策（PoC 设计，已进分支付代码）**：
+  - 新增 `SettingOrigin{INHERITED, OVERRIDDEN}` 与 `data class ResolvedSetting<T>(value, origin)`。
+  - `Version.resolveXxx()` 系列：`resolveRenderer / resolveDriver / resolveGraphicsApi / resolveRamAllocation / resolveIsolation / resolveJavaRuntime / resolveJvmArgs / resolveGameArgs`，原 getter 改为取其 `.value`，**解析语义与原实现逐项等价**（行为零变化，仅多给出来源）。
+  - **三项参数分别定义规则**（`InstanceArgMerger.kt`，纯函数）：
+    | 项 | 类型 | 允许模式 | 合并规则 |
+    |---|---|---|---|
+    | `javaRuntime` | 单值路径 | 继承 / 覆盖 | 实例空 ⇒ 继承 `GameSettings.javaRuntime`；非空 ⇒ 覆盖。无合并冲突问题 |
+    | `jvmArgs` | 参数列表 | 继承 / 覆盖 / 追加(APPEND) | 见下方 R1–R4 |
+    | `gameArgs` | 参数列表 | 继承 / 覆盖 / 追加(APPEND) | 同 `jvmArgs`；全局项为**新增** `GameSettings.gameArgs`（默认空串，行为不变） |
+  - **R1 不做无条件拼接**：`ArgMergeMode.OVERRIDE`（及旧配置非空）取实例串整体，**不并入全局**；只有显式 `APPEND` 才合并。
+  - **R2 冲突按「键」判定**（`InstanceArgMerger.key`）：`-Xmx512m`→`-Xmx`；`-XX:MaxRAMPercentage=70`→`-XX:MaxRAMPercentage`；`-XX:+UseG1GC` 与 `-XX:-UseG1GC` 同键 `-XX:UseG1GC`（正负号归一，实例胜）；`-Dfoo=bar`→`-Dfoo`；`--add-opens=…`→`--add-opens`；其余 `-` 开头整 token 作键；非 `-` 开头用字面量作键。**同键全局项被实例项替换并产生 warning（不阻断启动）**。
+  - **R3 重复去重**：字面完全相同的 token 只保留一份（`distinct()`），保持顺序（全局过滤后的 token 在前，实例 token 在后）。
+  - **R4 分词与回写**：自研 `tokenize`（支持双引号包裹含空格的参数值）+ `join`（含空格的 token 重新加引号）。上游 `splitPreservingQuotes()` 的签名未核实，故不依赖它。
+  - **旧配置迁移规则（mode == null）**：实例空 ⇒ `INHERITED`（取全局）；实例非空 ⇒ `OVERRIDDEN`（实例整体，不拼接）——与上游 `takeIf { it.isNotBlank() } ?: global` 逐字等价，**升级后老实例行为不变**。`gameArgs` 因全局项默认空，`INHERITED` 结果仍是空 ⇒ 行为不变。
+  - **本 PoC 不改 `VersionConfig` 存储层**（不加 mode 字段、不动 Parcelable 字段顺序，避免握手失败风险）；持久化与 UI 三元下拉是下一侧工作项（`VersionSettingsLayout.kt:64/124` 已有 `SettingState.entries` 渲染先例）。
+- **验证（截至 2026-12-26 第二轮）**：
+  - 代码已提交到 fork 分支 `poc/setting-origin`，commit `39ec262b0eb6bcdc8b552eb38c97462f488c9be0`（`main` 未动，仍在 `1df16e02…`）。
+  - 新增 12 个 JUnit 用例（`InstanceArgMergerTest.kt`），覆盖：旧配置空值/非空迁移、FOLLOW_GLOBAL 忽略实例、OVERRIDE 空值回退、APPEND 同键实例胜并出 warning、字面去重、`-XX:+/-` 同键归一、引号值分词回写、`key()` 归一化。
+  - CI 结果见 `AI_CONTEXT/CURRENT_PROGRESS.md`；**本机无 Android SDK，单测未经本机执行**。
+
+## ADR-0019：凭据（PAT）泄露事件与处置（记录，2026-12-26）
+- **事实**：一个 GitHub PAT（`ghp_…`，作用域覆盖 `Dsdkwe/Aggregation`、`Dsdkwe/ZalithLauncher2`）被以**明文**写入 `/root/dl2.sh`、`dl3.sh`、`dl4.sh`、`dl5.sh`、`dl9.sh`、`dl10.sh`、`dl11.sh`、`resume_apk.sh`、`clean-github-token.sh` 共 9 个 shell 脚本，并且以 `curl -H "Authorization: Bearer <token>"` 的形式出现在**正在运行的进程命令行**（`pgrep -a` 可读）。
+- **排查范围与结论（2026-12-26 第二轮实测）**：
+  - 9 个脚本均已就地脱敏为 `ghp_REDACTED`（`grep -c 'ghp_[A-Za-z0-9]{10,}'` 无残留）。
+  - 运行中的 curl 进程已 `pkill`，改用 `-H @/root/agg-apk/.h`（header 文件，chmod 600）后重启下载；新启动的命令行经 `pgrep -af` 复查**无明文**。
+  - Aggregation 工作区 `grep -rIl 'ghp_|github_pat_'` = 0 命中；该仓库 git 历史 `git log --all -S'ghp_'` = 0 命中；fork 仓库从未提交过含 token 的文件。
+  - 唯一存 token 的文件是 `~/.git-credentials`（权限 `-rw-------`，内容形如 `https://Dsdkwe:ghp_****@github.com`）——这是预期位置。
+  - **不可消除的暴露面**：token 曾在 AI 会话上下文与工具输出（`pgrep` 回显）中出现，**视为已泄露**。
+- **处置结论**：**必须吊销并重签**（见 docs 中轮换步骤）。在轮换完成前，不使用该 token 做新的写操作。
+- **轮换步骤（发起人手动在 GitHub 完成）**：
+  1. GitHub → Settings → Developer settings → Personal access tokens → 找到对应 token → **Revoke/Delete**。
+  2. 新建 token，优先 **Fine-grained PAT**，只勾选 `Dsdkwe/Aggregation` 与 `Dsdkwe/ZalithLauncher2` 两个仓库；权限最小集：Contents (Read & Write)、Actions (Read & Write)、Metadata (Read)。过期时间取最短（如 30 天）。
+  3. 把新 token 写入 `~/.git-credentials`（`chmod 600`），**不要**写入任何脚本/命令/仓库文件。
+  4. 之后所有脚本一律从 `~/.git-credentials` 读，或使用 `curl -H @header_file`，禁止 `-H "Authorization: Bearer $TOKEN"` 出现在命令行（`/proc/*/cmdline` 对同用户可读）。
+- **纪律（写入 PROJECT_KNOWLEDGE_BASE）**：token 不得出现在脚本、日志、git 提交、命令行参数中。

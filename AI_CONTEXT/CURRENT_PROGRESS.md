@@ -88,6 +88,14 @@ bash tests/run_phase1_tests.sh
 - **对整体路线的影响**：Aggregation 本仓库保留架构文档／ADR／探针工具角色；实际 App 代码在 fork 内演进，两边通过 ADR 与文档对齐。
 
 - **fork CI matrix 已裁剪为仅 arm64-v8a（2026-12-26）** `[已验证]`：commit `1df16e02`。.github/workflows/build.yml` 的 `strategy.matrix.arch` 由 `["all","arm","arm64","x86","x86_64"]` 改为 `["arm64"]`（带注释：需要其他 ABI 时在 matrix 临时加回）；`AGENTS.md` 追加「Aggregation fork 补充说明（非上游内容）」区块（永不向上游提 PR、applicationId=`com.dsdkwe.aggregation` 而 namespace 仍为上游、gradle.properties 品牌/版本勿改回、CI 仅 arm64、LEGAL_DOCS_TOKEN 缺失只 warn）。验证：`workflow_dispatch` 触发 run `51941793992` → `completed success`（1f）：**jobs 1（仅 `Build / build (arm64)`）**，artifact 1 个 `debug apk (arm64)` 215349309 字节 id `17909198288`。另记：fork 上 push 提交不会自动产生 workflow run，需 `POST /repos/Dsdkwe/ZalithLauncher2/actions/workflows/469080969/dispatches` 手工触发。
+## 第二轮 PoC：设置来源原型 + UI 需求 v1.1（2026-12-26）
+- `[已验证-本机]` 文档：`docs/requirements/UI_REQUIREMENTS_ADDENDUM.md` 升 **v1.1**（12 条追加需求；§8 Flutter 条款标注 D-UI-01 待裁决）；`AI_CONTEXT/DECISIONS.md` 新增 **ADR-0018**（设置来源 + 三项参数各自合并规则）、**ADR-0019**（PAT 泄露事件与轮换步骤），ADR-0017 改为 **Proposed / 待发起人复核签字**（复核稿内签字栏**留空未代签**）；`AI_CONTEXT/PROJECT_KNOWLEDGE_BASE.md` 新增第 8 节。
+- `[已验证-上游源码 + CI]` fork `Dsdkwe/ZalithLauncher2` 新建分支 **`poc/setting-origin`**，commit `39ec262b0eb6bcdc8b552eb38c97462f488c9be0`（5 文件：`InstanceArgMerger.kt`、`InstanceArgMergerTest.kt`、`Version.kt`、`GameSettings.kt`、`.github/workflows/poc-unit-test.yml`）；**`main` 未动**（仍为 `1df16e02`）。
+- `[仅静态检查]` 单测**未在本机运行**（本机无 Android SDK，无法本地 gradle）；由 fork CI 跑（run `51943386995` Build CI、`51943387001` POC Unit Test，摘要时仍 `in_progress`）。代码为纯函数 + 语义等价重构，**未改任何调用点**。
+- `[未验证]` 真机行为、三元下拉 UI、`mode` 字段持久化（需改 `VersionConfig` + Parcelable）均**未开始**。
+- `[安全]` PAT 曾以明文写入 `/root` 下 9 个脚本与 curl 命令行 → 已脉络脱敏为 `ghp_REDACTED`、下载改 `-H @header`；token **视为已泄露**，待发起人手动 Revoke + 重签 fine-grained PAT。
+- **待发起人**：① 裁决 **D-UI-01**（Kotlin+Compose / Flutter 二选一）；② ADR-0017 签字；③ PAT 吊销重签。
+
 ## 下一步最小可执行任务（按优先级，已适配“无电脑 + Operit”约束，ADR-0015）
 
 1. **发起人在 iQOO 上用 Operit 接手本阶段工程快照**：按根目录 `OPERIT_QUICKSTART.md` 解压 zip、导入 Operit 工作区、粘贴内置提示词，跑基线脚本与 `tools/operit/android_device_probe.sh`（默认不调 `su`；经用户确认后加 `--probe-root`），把报告 zip 发回本对话。注意 PRoot 内 Java 结果只作逻辑参考。
