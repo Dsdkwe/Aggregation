@@ -1,6 +1,6 @@
 # 当前开发进度（CURRENT_PROGRESS）
 
-最后更新：2026-12-26（第一阶段文档与 PC 端 PoC 完成；发起人 8 项关键决策已回复锁定，准备进入真机工具链与最小验证 APK 准备）
+最后更新：2026-12-26 第三轮（D-UI-01 已裁决 = **Flutter**，见 ADR-0020 Proposed；Flutter Liquid Glass 原型 `launcher-ui/prototype/` 与云端 CI 已本地提交，**尚未推送、CI 未运行**）
 
 ## 当前阶段与门禁
 
@@ -34,7 +34,7 @@
 | 项目 | 当前状态 | 阻塞条件 / 下一步验证 |
 | --- | --- | --- |
 | Android APK 构建 | 未开始 | 本机无 Android SDK、无 Gradle Android 项目；需先准备 SDK Platform/Build-Tools/NDK r28 |
-| Flutter 新版工程运行 | 未开始 | 本机 Flutter 为 3.0.0（2022 年），需先升级 Flutter stable 并运行 `flutter doctor` |
+| Flutter 原型编译 / 分析 / 测试 | **代码与 CI 已写，一次都没跑过** | 当前操作环境（Android + proot Ubuntu）**无 Flutter/Dart 工具链**；唯一验证通道 `.github/workflows/flutter-prototype-ci.yml` 因 PAT 无 Contents 写权限**未能推送、从未触发** |
 | `:game` 独立进程 + 模式 A 释放 UI | `[待验证-真机]` | 需 Android 设备验证 Activity 销毁后游戏帧继续、悬浮窗继续、重开 UI 重连会话 |
 | HotSpot JRE 25 在 Bionic 上的 ZGC | `[待验证-真机]` | 需要在 aarch64 Android 真机/16KB 模拟器上对本项目分发的 JRE 25 跑 `tests/phase1/jvm_probe` 相同逻辑的 native 探针，并做长时分配压测 |
 | Turnip 自定义驱动实际加载 | `[待验证-真机]` | 静态 ELF 检查已过（且发现 4KB 对齐问题），但未在任何 Android 设备执行 `vkCreateInstance` 或 `vkCreateAndroidSurfaceKHR` |
@@ -96,6 +96,15 @@ bash tests/run_phase1_tests.sh
 - `[未验证]` 真机行为、三元下拉 UI、`mode` 字段持久化（需改 `VersionConfig` + Parcelable）均**未开始**。
 - `[安全]` PAT 曾以明文写入 `/root` 下 9 个脚本与 curl 命令行 → 已脉络脱敏为 `ghp_REDACTED`、下载改 `-H @header`；token **视为已泄露**，待发起人手动 Revoke + 重签 fine-grained PAT。
 - **待发起人**：① 裁决 **D-UI-01**（Kotlin+Compose / Flutter 二选一）；② ADR-0017 签字；③ PAT 吊销重签。
+
+## 第三轮：D-UI-01 裁决 Flutter + Liquid Glass 原型 + 云端 CI（2026-12-26）
+- **发起人裁决 D-UI-01（权威）**：**优先采用 Flutter 作为启动器 UI 技术栈**，附加三条硬约束——① 液态玻璃效果**不绑定业务逻辑**；② **Kotlin 保留**做系统侧（系统服务/权限/ADB/Root/Activity/Service/JNI 桥接）；③ 更新 D-UI-01 与 ADR-0017 并生成**待其确认**的决策记录，**不得伪造签字**。
+- `[已验证-本机]` 文档：`AI_CONTEXT/DECISIONS.md` 新增 **ADR-0020**（D-UI-01 正式决策记录，状态 **Proposed / 待发起人书面签字**，签字栏留空）；**ADR-0017** 标题挂「已被 ADR-0020 部分取代」并新增「D-UI-01 裁决结果」段（原复选框/签字行原样保留、未代填）；**ADR-0019 补记**记录新 fine-grained PAT 的权限边界；`docs/requirements/UI_REQUIREMENTS_ADDENDUM.md` 升 **v1.2**（§8 与条款 12 的待裁决冲突块改为已闭环）；`launcher-ui/README.md` 新增 `prototype/` 整节并更正工具链事实（**当前环境无 Flutter/Dart**，不存在「本机 Flutter 3.0.0」）。
+- `[已验证-本机]` **Flutter Liquid Glass 原型** `launcher-ui/prototype/`：16 文件 / 约 1530 行，**零外部依赖**（仅 Flutter SDK + `flutter_lints`）；分层 `shaders/` + `lib/glass/` + `lib/theme/` + `lib/state/` + `lib/pages/` + `test/`；六项目标覆盖（横屏主界面、液态玻璃按钮与面板、玻璃底部导航、设置页、主题切换、`GlassQuality` 四级降级）。核心契约：`glass_refract.frag` 的 `uImageSize` / `uBackdrop` 由引擎填、Dart 侧不设；`GLES` 下 `uv.y = 1.0 - uv.y`；`GlassEngine.refraction()` 在非 Impeller / shader 未加载 / box 尺寸 ≤0 时返回 null，Widget 回退 blur+tint 不抛错（判据 `ui.ImageFilter.isShaderFilterSupported` 上游为 `=> _impellerEnabled`）。`android/` **不入库**。
+- `[已验证-本机-仅 YAML 语法]` 新增 `.github/workflows/flutter-prototype-ci.yml`（两 job：`analyze-and-test`、`android-debug-apk`；路径过滤仅 `launcher-ui/prototype/**` 与本 workflow，不干扰既有 `phase1-ci.yml`）；`pubspec.yaml` 修一处缩进错误；两文件经 python `yaml.safe_load` 校验通过、`git check-ignore` 确认未被忽略。
+- `[未验证]` 该 CI **从未在 GitHub 上运行过一次** ⇒ `flutter analyze` / `flutter test` / `flutter build apk`（含 `impellerc` 编译 `.frag`）**全部未执行**；真机 Impeller 帧率 / 功耗 / 发热 / 降级观感**全未测**；`pickGlassQuality` 阈值是初值。
+- **本地提交**：`1170e24`（原型 + CI）、`7b582ca`（文档四份）；**两次 `git push origin main` 均 403**（`Permission to Dsdkwe/Aggregation.git denied to Dsdkwe`），REST `PUT contents` 亦 `403 Resource not accessible by personal access token` ⇒ **fine-grained PAT 的 Contents 权限只有读**。故 `origin/main` 仍停在 `eb7b03b`。
+- **待发起人**：① 给该 PAT 补 **Contents: Read and write**（推送 workflow 还需 **Actions / Workflows: Read and write**），或**吊销重签**（更推荐，明文已泄露）；② ADR-0020 与 ADR-0017 书面签字；③ 授权后由下轮执行推送并观察首次 CI 结果。
 
 ## 下一步最小可执行任务（按优先级，已适配“无电脑 + Operit”约束，ADR-0015）
 

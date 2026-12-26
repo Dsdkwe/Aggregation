@@ -7,7 +7,7 @@
 - OS：Ubuntu 22.04 x86_64 沙箱；无 Android 真机连接，`adb` 未安装，`ANDROID_HOME` 未设置，`sdkmanager` 未安装。
 - JDK：`Zulu20.28+85-CA (build 20+36)`（OpenJDK 20）；`javac` 可用。
 - Gradle：`9.8.2`（内嵌 Kotlin DSL 2.4.10）；系统无独立 `kotlinc`。
-- Flutter：**3.0.0 stable（2022-05-09）**，Dart **2.17.0** —— 过旧，正式开发 Flutter UI 前必须升级到当前稳定版（升级属于第二阶段准备任务，本阶段未执行全局升级以免影响环境）。
+- Flutter：**3.0.0 stable（2022-05-09）**，Dart **2.17.0** —— 过旧。（**2026-12-26 第三轮更正**：这条是早期 PC 沙箱的事实；**当前实际操作环境是 Android + proot Ubuntu，`flutter` / `dart` 命令根本不存在**，故 Flutter 相关验证一律只能走云端 GitHub Actions，见第 9 节。）
 - Native 工具：CMake、Ninja、Clang、GCC 可用；无 Android NDK。
 - OpenSSL：`OpenSSL 3.0.13`，可用 CLI 执行 Ed25519 密钥生成与签名验签（本阶段插件 PoC 已使用）。
 - GitHub REST API：未认证共享额度在本环境返回 403（core rate limit 耗尽）；`git clone --filter=blob:none`、codeload tarball、`raw.githubusercontent.com` 可正常获取源码。
@@ -140,7 +140,7 @@
 11. 游戏视口保留圆角安全边距，且实时 F3 左上角信息可见。
 12. UI 使用 Flutter + 业务逻辑与主题分离 + 预留 Liquid Glass。
 
-⚠️ 第 12 条与 ADR-0017（fork ZL2 ⇒ Kotlin + Jetpack Compose）不可兼得 → 记为 **D-UI-01 待发起人裁决**；未裁决前不新建 Flutter 工程，第 12 条的实质要求（逻辑/主题分离、Liquid Glass 预留）保留并在 Compose 侧落实。
+✅ **已闭环（2026-12-26 第三轮）**：冲突已由 **D-UI-01 裁决 = 采用 Flutter**（ADR-0020，状态 Proposed / 待发起人书面签字）解决；ADR-0017 的「以 ZL2 作 UI 基座」被部分取代，ZL2 降级为参考实现；Kotlin 保留为系统侧运行时桥；**液态玻璃层不绑定业务逻辑**。详见第 9 节。
 
 ### 8.2 fork `Dsdkwe/ZalithLauncher2` 与 CI 事实
 - `main` = `1df16e02ebb41e6642b058db916fbaace37b5894`（已含「构建矩阵裁剪为仅 arm64」+ AGENTS 补充）。
@@ -166,3 +166,30 @@
 - **行为变化：无**（未改调用点）；**真机验证：无**；单测结论以 CI run 为准。
 - **CI 结论（2026-12-26）**：commit `732aaf02`（修正测试断言）→ POC Unit Test run `51944058350` `completed success`（12/12），Build CI run `51944058343` `completed success`；首轮 run `51943387001` failure 是测试断言写错（`join()` 对整个含空格 token 加引号），非实现缺陷。
 - `[未验证]` 真机行为仍未验证。
+
+## 9. 2026-12-26 第三轮：D-UI-01 裁决 Flutter、Liquid Glass 事实与 PAT 写权限边界
+
+### 9.1 裁决与边界（ADR-0020，**Proposed / 待发起人书面签字**）
+- **D-UI-01 = 采用 Flutter 作启动器 UI 技术栈**（发起人 5 条理由：Liquid Glass 主题、统一管理横屏 UI/组件/动画/主题、UI 与 Kotlin/Java/C++ 底层解耦、调研 `Kyant0/AndroidLiquidGlass` 与 `fluid_glass`、优先验证 Impeller 下 Shader/折射/模糊/动画性能）。
+- 三条硬约束：**玻璃层不绑定业务逻辑**（presentation only，不调用 `ControlApi`）；**Kotlin 保留**作系统侧（系统服务/权限/ADB/Root/Activity/Service/JNI 桥接）；文档更新不得代签（签字栏一律留空）。
+- ADR-0017 被**部分取代**：ZL2 fork 由「UI 与业务基座」降级为**参考实现**，其「附录 Flutter 条款作废」随之失效；其余内容继续有效。
+
+### 9.2 三项外部来源核查结论（上轮调研，本轮未重新核查）
+- **`Kyant0/AndroidLiquidGlass`** `28df770f`：Compose Multiplatform 库 `io.github.kyant0:backdrop:2.0.2`、Apache-2.0、**无高层组件**（catalog 仅为示例）、底层为 AGSL `RuntimeShader` ⇒ **不能作为 Flutter 依赖**，只可参考其光学参数。
+- **`fluid_glass` 0.6.1**：上述库的 Dart 移植（+ `Kyant0/Shapes`），**依赖 Impeller**；不支持时 `isRuntimeShaderSupported()` 返回 false 并自动降级 blur/tint；组件齐备（`LiquidButton / LiquidPanel / LiquidBottomTabs / LiquidSettingsSection` 等）；两条约束：Backdrop 必须显式传、包裹玻璃的 `Stack` 要 `clipBehavior: Clip.none`。本轮**未采用**，记为候选库。
+- **Flutter 官方 `.frag` 规则**（源码核实：`engine/src/flutter/lib/ui/painting.dart`，本地副本 `/root/uicheck/painting.dart`）：`shaders:` 声明后由引擎自动填两个 uniform（首个 `vec2` = 图像尺寸、首个 `sampler2D` = 背景），Dart 侧不得再设；`ImageFilter.shader` **仅 Impeller 可用**，否则抛 `UnsupportedError`；`isShaderFilterSupported` 上游实现即 `=> _impellerEnabled`；GLES 下 `uv.y` 需翻转；不支持 UBO / SSBO / `uint` / `bool`。
+
+### 9.3 原型工程 `launcher-ui/prototype/`
+- 16 文件 / 约 1530 行，**零外部依赖**（仅 Flutter SDK + `flutter_lints`）；`android/` 不入库（由 CI `flutter create` 生成）。
+- 分层单向依赖 `pages → glass/theme → state`；`lib/glass/GlassEngine` 在非 full 档 / 非 Impeller / shader 未加载 / box 尺寸 ≤0 时一律返回 null，Widget 回退 blur+tint **不抛错**；`GlassQuality` 四档降级（`pickGlassQuality` 阈值为**初值**，未调优）。
+- `pubspec.yaml` 一处缩进错误（`uses-material-design` 顶格）已修。
+
+### 9.4 CI 与**未验证**状态
+- 新增 `.github/workflows/flutter-prototype-ci.yml`：job `analyze-and-test`（`flutter analyze --no-fatal-infos` + `flutter test --reporter expanded`）、job `android-debug-apk`（`flutter create --platforms=android` → `flutter build apk --debug --target-platform android-arm64`，artifact `ui-prototype-debug-apk`，保留 14 天）；路径过滤仅 `launcher-ui/prototype/**` + 该 workflow 文件本身，不影响 `phase1-ci.yml`；`subosito/flutter-action@v2` 用 `channel: stable` **未锁版本**（待发起人决定是否写死 `flutter-version`）。
+- 仅本地用 python `yaml.safe_load` 验过 YAML 合法；**该 workflow 从未被 GitHub 解析或运行** ⇒ `analyze` / `test` / `build apk` / `impellerc` 编译 `.frag` **全部未执行**；真机 Impeller 帧率 / 功耗 / 发热 / 降级观感**全未实测**。
+
+### 9.5 PAT 权限边界（重要坑，已写入 ADR-0019 补记）
+- 新 fine-grained PAT：`GET /user` = `Dsdkwe`；可见 9 个仓库；`POST /user/repos` → **403**（无建仓权）；`PUT /repos/.../contents/...` → **403 `Resource not accessible by personal access token`**；`git push origin main` → **403 `Permission to Dsdkwe/Aggregation.git denied to Dsdkwe`**。
+- **`GET /repos/Dsdkwe/Aggregation` 返回的 `permissions{admin:true, push:true}` 是「用户对仓库」的权限，不能用来推断 token 是否可写**——本轮曾据此误判，已被实测推翻。
+- 结论：该 PAT 的 **Contents 只有读**；推送 workflow 文件还需 **Actions / Workflows: Read and write**。因明文已泄露，**建议吊销重签并一次补齐权限**。
+- 本地 git 状态：`1170e24`（原型 + CI）、`7b582ca`（文档）已本地提交；**`origin/main` 仍停在 `eb7b03b`**，两次 push 均 403。
