@@ -160,3 +160,5 @@
   - 已手工 `workflow_dispatch` 触发 fork 的 `Build CI`（run id `51939571625`）验证云端出包能力。
 - **影响**：T-11 中「升级 Flutter stable、`flutter doctor -v`」一项随本裁决作废；Android SDK/NDK 由 fork 的 CI 提供，本机（无 SDK）不需要装。Aggregation 本仓库 `launcher-ui` 等模块由「独立新建工程」改为「fork 内小改」，本仓库继续承担架构文档／ADR／探针工具的角色。
 - **待办（裁决后执行）**：① 全局设置／实例设置的继承与覆盖模型如何落到 ZL2 现有 `Setting`/`Config` 体系；② 下载源改为「默认不内置 + 独立文本配置导入」需改造 ZL2 内置源与其格式（同时调查 FCL 下载源格式）；③ 上游 CI 的 5 架构 matrix 与本项目「仅 `arm64-v8a`」策略对齐。
+- **云端出包验证结论 `[已验证-上游源码]`（2026-12-26 11:22 UTC）**：fork CI run `51939571625` 状态 `completed success`，5 个架构 job（all／arm／arm64／x86／x86_64）全部 success，产出 artifact：`debug apk (arm64)` 205.4 MB（id `17908572746`）、`debug apk (all)` 389.5 MB（id `17907869868`）、arm 196.9 MB、x86_64 211.4 MB、x86 186.5 MB；Release 上传步骤按条件 skipped。→ **fork 无自有 secrets 即可稳定出 Debug APK**，云端构建路线成立。
+- **`applicationId` 变更安全性代码核实 `[已验证-上游源码]`**：`AndroidManifest.xml` 的 provider authority 全用占位符（`${packageName}.provider`、`${packageName}.document.provider`）；`provider/FolderProvider.java:79` 取 `context.getPackageName()`；全仓 code search 无写死 authority 字符串（唯 `zalithlauncher.v2` 命中在测试文件 `JvmExclusiveProcessTest.kt`）。→ 改包名不破坏 provider 链路（真机实装仍待验）。

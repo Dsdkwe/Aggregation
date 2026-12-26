@@ -82,7 +82,9 @@ bash tests/run_phase1_tests.sh
   - 创建 fork **`Dsdkwe/ZalithLauncher2`**（public，上游基准 `be191e5d7c318ce0d8bb99ece44e6d91d7dadd79`）。
   - 骨架提交 **`0d7a7eb`**：品牌改为 `Aggregation`（`launcher_name`/`app_name`/`short_name=AGG`/`url_home`）、版本 `0.1.0`（`version_code=1`）、`applicationId` 改为 **`com.dsdkwe.aggregation`**（`namespace` 仍为上游 `com.movtery.zalithlauncher`）、新增 `AGGREGATION_FORK.md`（GPL-3.0 + 不向上游提 PR）。
   - 云端出包路径打通：fork 自带 `push_ci.yml`（push/手动 → `build.yml`，`ubuntu-latest` 预装 Android SDK + JDK 21 + `sdkmanager --install ndk;27.0.12077973`），已 `workflow_dispatch` 触发 run `51939571625`。**本机无 Android SDK 不再是阻塞**（T-11 的「装 SDK/NDK」改由 fork CI 承担；T-11 的 Flutter 项作废）。
-- **未验证／待办**：fork CI 是否真能出 Debug APK（run `51939571625` 进行中）；`applicationId` 变更是否会踩到 ZL2 内部硬编码包名（需实装验证）；全局/实例两套配置与继承模型、下载源「默认不内置」如何改造 ZL2。
+- **云端出包已实测通过** `[已验证-上游源码]`（fork CI run `51939571625`，2026-12-26 11:22 UTC `completed success`）：5 个架构 job（all／arm／arm64／x86／x86_64）全部 success，产出 5 个 artifact —— `debug apk (arm64)` 205.4 MB、`debug apk (all)` 389.5 MB、`debug apk (arm)` 196.9 MB、`debug apk (x86_64)` 211.4 MB、`debug apk (x86)` 186.5 MB（Release 上传步骤按条件 skipped，因本次只构建 Debug）。**结论：fork 在无自有 secrets 的情况下可以稳定产出 Debug APK**。artifact id 记录：arm64=`17908572746`、all=`17907869868`。
+- **`applicationId` 变更安全性已代码核实** `[已验证-上游源码]`：`AndroidManifest.xml` 两处 provider authority 用占位符 `${packageName}.document.provider` / `${packageName}.provider`，非硬编码；`provider/FolderProvider.java:79` 用 `context.getPackageName()` 取包名；代码中不存在 `com.movtery.zalithlauncher.provider` / `.fileprovider` 之类写死 authority 的字符串（GitHub code search 复核）；唯一 `zalithlauncher.v2` 命中在测试文件 `JvmExclusiveProcessTest.kt`，不影响运行。→ 改 `applicationId` 不会破坏 provider/authority 链路，**实装验证仍待做**。
+- **未验证／待办**：把 arm64 debug APK 真机安装并冷启动（provider、MMKV、JNI 加载是否正常）；全局/实例两套配置与继承模型；下载源「默认不内置」如何改造 ZL2；上游 CI 的 5 架构 matrix 需按本项目「仅 arm64-v8a」策略裁剪。
 - **对整体路线的影响**：Aggregation 本仓库保留架构文档／ADR／探针工具角色；实际 App 代码在 fork 内演进，两边通过 ADR 与文档对齐。
 
 ## 下一步最小可执行任务（按优先级，已适配“无电脑 + Operit”约束，ADR-0015）
