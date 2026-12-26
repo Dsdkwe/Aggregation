@@ -54,10 +54,13 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
   }) {
     final dark = brightness == Brightness.dark;
 
+    // 2026-12-26 第五轮：发起人反馈「玻璃不够透亮」，把非 off 档的模糊半径与填充
+    // 不透明度整体下调一档，提升透过感；边缘高光（rim / border）相应提高，避免看起来
+    // 像一块灰板。**以上取值未经真机验证**，最终值以真机测试报告回填后再定。
     final double blurSigma = switch (quality) {
-      GlassQuality.full => 22,
-      GlassQuality.balanced => 14,
-      GlassQuality.lite => 8,
+      GlassQuality.full => 18,
+      GlassQuality.balanced => 12,
+      GlassQuality.lite => 6,
       GlassQuality.off => 0,
     };
     final double refractPx = switch (quality) {
@@ -73,16 +76,15 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
       GlassQuality.off => 0,
     };
     final double rimAlpha = switch (quality) {
-      GlassQuality.full => 0.34,
-      GlassQuality.balanced => 0.22,
-      GlassQuality.lite => 0.12,
+      GlassQuality.full => 0.42,
+      GlassQuality.balanced => 0.28,
+      GlassQuality.lite => 0.16,
       GlassQuality.off => 0,
     };
-
     final base = dark ? const Color(0xFF101418) : const Color(0xFFFFFFFF);
     final fillAlpha = dark
-        ? (quality == GlassQuality.off ? 0.72 : 0.36)
-        : (quality == GlassQuality.off ? 0.86 : 0.48);
+        ? (quality == GlassQuality.off ? 0.72 : 0.24)
+        : (quality == GlassQuality.off ? 0.86 : 0.34);
     final fill = Color.alphaBlend(
       accent.withValues(alpha: dark ? 0.10 : 0.06),
       base.withValues(alpha: fillAlpha),
@@ -97,7 +99,7 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
       panelRadius: 24,
       panelFill: fill,
       borderColor: (dark ? Colors.white : Colors.white)
-          .withValues(alpha: quality == GlassQuality.off ? 0.16 : 0.28),
+          .withValues(alpha: quality == GlassQuality.off ? 0.16 : 0.34),
       animationDuration: const Duration(milliseconds: 220),
     );
   }

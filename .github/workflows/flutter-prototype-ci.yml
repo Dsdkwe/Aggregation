@@ -37,9 +37,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Flutter
+      # 版本已锁定为 3.50.4（2026-12-26 run 51948139328 实测通过的版本），
+      # 不再只写 channel: stable —— 否则 stable 一升级，构建结果就不可复现。
+      - name: Set up Flutter (pinned)
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: 3.50.4
           channel: stable
           cache: true
       - name: Toolchain versions
@@ -64,15 +67,49 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Flutter
+      - name: Set up Flutter (pinned)
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: 3.50.4
           channel: stable
           cache: true
       - name: pub get
         run: flutter pub get
       - name: Generate android platform scaffold
         run: flutter create --platforms=android --project-name aggregation_ui_prototype .
+      # 强制横屏双保险之一：把生成的 AndroidManifest 里 MainActivity 声明为
+      # sensorLandscape，这样即便系统开了「强制竖屏 / 关闭自动旋转」，Activity
+      # 也以横屏创建（Dart 侧 SystemChrome.setPreferredOrientations 是第二道）。
+      - name: Enforce landscape orientation in AndroidManifest
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text(encoding='utf-8')
+          if 'android:screenOrientation' in s:
+              print('already patched')
+          else:
+              new, n = re.subn(r'<activity\b',
+                               '<activity android:screenOrientation="sensorLandscape"',
+                               s, count=1)
+              assert n == 1, 'no <activity> tag found in AndroidManifest.xml'
+              p.write_text(new, encoding='utf-8')
+              print('patched screenOrientation=sensorLandscape')
+          PY
+          grep -n 'screenOrientation' android/app/src/main/AndroidManifest.xml
+      - name: Record toolchain versions (build record)
+        run: |
+          mkdir -p build-info
+          {
+            echo "## flutter"; flutter --version
+            echo "## dart"; dart --version
+            echo "## java"; java -version 2>&1
+            echo "## gradle wrapper"; cat android/gradle/wrapper/gradle-wrapper.properties
+            echo "## android settings plugins"; grep -nE 'id\(|version' android/settings.gradle.kts || true
+            echo "## android app/build.gradle.kts"; cat android/app/build.gradle.kts
+            echo "## manifest orientation"; grep -n 'screenOrientation' android/app/src/main/AndroidManifest.xml || true
+          } > build-info/toolchain.txt
+          cat build-info/toolchain.txt
       - name: Compile shaders and build debug APK (arm64)
         run: flutter build apk --debug --target-platform android-arm64
       - name: Upload debug APK
@@ -83,3 +120,11 @@ jobs:
           path: launcher-ui/prototype/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload build record (toolchain versions)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-prototype-build-info
+          path: launcher-ui/prototype/build-info/toolchain.txt
+          if-no-files-found: warn
+          retention-days: 30

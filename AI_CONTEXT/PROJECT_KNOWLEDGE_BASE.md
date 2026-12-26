@@ -196,3 +196,12 @@
 - **本地 git 状态（2026-12-26 第四轮更新）**：三次提交 `1170e24`（原型 + CI）、`7b582ca`（UI 文档）、`337c01b`（AI_CONTEXT 同步）**已全部推送成功**（`eb7b03b..337c01b main -> main`），`origin/main` 与本地一致；`origin/main` 的 `.github/workflows/` 已含 `flutter-prototype-ci.yml`（blob `0f7b1472`）。上一轮的 403 已由发起人侧解决，**不再需要凭据体检**。
 - **泄露面自查（发起人硬约束「别把 token 写进仓库」）**：树扫描 `grep -rIl -E 'ghp_…|github_pat_…|gho_…'`（排除 `.git`）= 0 命中；`git grep -Il` 扫 `HEAD` = 0 命中；`git log --all -S'github_pat_'` / `-S'ghp_'` 只命中 `7b582ca`、`53f6490`，逐条看上下文均为**脱敏占位叙述**（`github_pat_…`、`ghp_REDACTED`），**不是可用凭证**⇒ 无需改写历史。真实 token 仅存在 `~/.git-credentials`；CI 轮询/下载脚本均在 Python/shell 内读文件取 token，不落盘、不入命令行参数。
 - 仍有效的历史坑：`GET /repos/Dsdkwe/Aggregation` 的 `permissions{admin:true,push:true}` 不能推断 token 可写；明文已泄露的旧 PAT 建议吊销重签（未决议题，保留备查）。
+
+### 9.6 第五轮（2026-12-26）：真机验证底座 + 基线固化
+- **唯一测试产物已封存**（用户硬要求「不要覆盖」）：`/storage/emulated/0/Download/ui-proto-baseline/app-debug-337c01b-run51948139328.apk`（76,900,702 B，`cp -p`），`SHA256SUMS.txt` 同时记 APK `d0de9216…0d4ad20` 与 zip `e1135c40…f7db88b`。
+- **CI 实际工具链 `[已验证-CI 日志]`**：Flutter 3.50.4 / Dart 3.14.4 / DevTools 2.61.0 / Framework `fd84ba6db8` / Engine `6aa67838…`(rev `9cd60c2018`)；APK 内 `META-INF/com/android/build/gradle/app-metadata.properties` → `androidGradlePluginVersion=9.3.1`；Gradle **9.5.0 为 Flutter 3.50.4 模板默认（日志未见字面值，标为推断）**；模板常量 KGP 2.4.20 / compileSdk36 / minSdk24 / targetSdk36 / NDK 28.2.13676358。
+- **版本锁定**：workflow 两个 job 改 `flutter-version: 3.50.4`（不再只用 `channel: stable`）。
+- **`fluid_glass 0.6.1`**：`sdk ^3.13.0` / `flutter >=3.47.0`（兼容当前基线），需 Impeller，带 14 个 `.frag`、146 dart 文件/2.1MB、传递依赖 `material_ui ^1.11.1` / `cupertino_ui ^1.1.7`；**结论：本轮不引入，保持零外部依赖**。
+- **四档降级参数/开销**已写成 `docs/ui/GLASS_QUALITY_TIERS.md`（含本轮透亮度调参：blur 18/12/6、panelFill α 0.24/0.34、rim 0.42/0.28/0.16、border 0.34，off 档未动）；GPU 开销**只做结构性描述，无任何帧率/功耗数字**。
+- **强制横屏双保险**：`main.dart` 的 `SystemChrome.setPreferredOrientations` + CI 给生成的 AndroidManifest 追加 `screenOrientation=sensorLandscape`（**待 CI/真机验证**）。
+- **文档**：`docs/ui/` 五份（四档开销、fluid_glass 评估、构建记录与 SHA256、真机报告模板、ADR-0017/0020 待审核稿）；ADR 仍为 Proposed，**未代签**。

@@ -13,3 +13,4 @@ android/
 # IDE
 .idea/
 .vscode/
+build-info/

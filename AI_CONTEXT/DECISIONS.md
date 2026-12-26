@@ -273,3 +273,10 @@
 - **待发起人签署（留空，不代填，不伪造）**：
   - 是否确认本决策：☐ 确认采用 Flutter（ADR-0020） ☐ 改用 A（Kotlin+Compose / fork ZL2）
   - 发起人签字：____________ 日期：____________
+
+### ADR-0017 / ADR-0020 第五轮复核稿（2026-12-26，助手整理，**未签署、未代签**）
+- 两条 ADR 的**状态不变**：`Proposed / 待发起人书面签字`（ADR-0017 另被 ADR-0020 部分取代）。本轮**未**把任何一条改为 Accepted，**未**填写任何签字栏与日期。
+- 本轮唯一闭环的待定项：CI 的 `subosito/flutter-action@v2` 已从 `channel: stable` 锁定为 `flutter-version: 3.50.4`（= run `51948139328` 实测通过版本），Dart 随之锁为 3.14.4。
+- 仍未验证（不得宣称可用）：真机 Impeller 下的帧率 / 功耗 / 发热 / 降级观感；`pickGlassQuality` 阈值仍为初值。真机数据入口为 `docs/ui/REAL_DEVICE_TEST_REPORT_TEMPLATE.md`。
+- `fluid_glass` 本轮结论：兼容但不引入，维持零外部 UI 依赖（复议条件见 `docs/ui/FLUID_GLASS_EVALUATION.md`）。
+- 本轮新增待审核文件：`docs/ui/ADR-0017_0020_REVIEW_DRAFT.md`（含三条待裁决项与**空白**签字栏）、`docs/ui/GLASS_QUALITY_TIERS.md`、`docs/ui/FLUID_GLASS_EVALUATION.md`、`docs/ui/BUILD_RECORD_337c01b.md`、`docs/ui/REAL_DEVICE_TEST_REPORT_TEMPLATE.md`。

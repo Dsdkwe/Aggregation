@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'package:flutter/services.dart';
 import 'glass/glass_engine.dart';
 import 'glass/glass_quality.dart';
 import 'pages/home_shell.dart';
@@ -8,7 +8,13 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
+  // 强行锁横屏：即使系统开了「强制竖屏 / 自动旋转关闭」，Activity 仍以横屏呈现。
+  // Dart 侧锁 + CI 里对生成的 AndroidManifest.xml 追加 screenOrientation=sensorLandscape
+  // 是双保险（见 .github/workflows/flutter-prototype-ci.yml）。
+  await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
   // Optional: preload the compiled shader so the first frame already refracts.
   await GlassEngine.instance.warmup();
 

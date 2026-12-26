@@ -46,3 +46,13 @@
 **CI 首次结果（2026-12-26，`flutter-prototype-ci` run `51948139328`，commit `337c01b`）= 两个 job 全 `success`**：`analyze-and-test`（`flutter pub get` / `flutter analyze` / `flutter test` 全过）与 `android-debug-apk`（`flutter create` 生成 android 脚手架 → **`impellerc` 编译 `.frag` 成功** → debug APK 产出，artifact `ui-prototype-debug-apk` 40.18 MB，arm64）。
 
 **仍未验证**：本机（Android + proot Ubuntu）无 Flutter/Dart，**Dart 代码从未本地编译**（编译只在 CI 上发生）；**真机 Impeller 下的帧率 / 功耗 / 发热与降级观感全部未实测**（APK 已在下载，尚未装机）。
+
+### 第五轮（2026-12-26）：真机验证底座（暂缓新功能）
+- **工具链版本锁定**（已改，待 CI 重跑验证）：`.github/workflows/flutter-prototype-ci.yml` 两个 job 的 `subosito/flutter-action@v2` 从 `channel: stable` 改为 **`flutter-version: 3.50.4`**（= run `51948139328` 实测通过版本）→ Dart 随之锁为 3.14.4；AGP 9.3.1 / Gradle 9.5.0 模板随 Flutter 版本一起锁。
+- **强制横屏（双保险）**：① `lib/main.dart` 在 `ensureInitialized()` 后调 `SystemChrome.setPreferredOrientations([landscapeLeft, landscapeRight])`；② CI 在 `flutter create` 之后给生成的 `AndroidManifest.xml` 首个 `<activity>` 追加 `android:screenOrientation="sensorLandscape"`。→ 系统开「强制竖屏 / 关闭自动旋转」也应横屏（**待真机确认**）。
+- **玻璃透亮度（未验证的调参）**：`glass_tokens.dart` 非 off 档 `panelFill` α 深 0.36→**0.24** / 浅 0.48→**0.34**；`blurSigma` 22/14/8→**18/12/6**；`rimAlpha` 0.34/0.22/0.12→**0.42/0.28/0.16**；`borderAlpha` 0.28→**0.34**；`off` 档未动。
+- **`fluid_glass` 取舍**：兼容（`5DK ^3.13.0` / `flutter >=3.47.0`）但**本轮不引入**，维持零外部 UI 依赖 → `docs/ui/FLUID_GLASS_EVALUATION.md`。
+- **新增 CI 步骤**：`Record toolchain versions (build record)` + artifact `ui-prototype-build-info`（把 gradle-wrapper / AGP / manifest 横屏行留证）。
+- **基线产物已封存**（不可覆盖）：`/storage/emulated/0/Download/ui-proto-baseline/app-debug-337c01b-run51948139328.apk`，SHA256 `d0de921600b202ca2c7534cea4b63da3487c717a2c689951c3e12f7830d4ad20`。
+- 文档：`docs/ui/GLASS_QUALITY_TIERS.md`、`docs/ui/FLUID_GLASS_EVALUATION.md`、`docs/ui/BUILD_RECORD_337c01b.md`、`docs/ui/REAL_DEVICE_TEST_REPORT_TEMPLATE.md`、`docs/ui/ADR-0017_0020_REVIEW_DRAFT.md`。
+- **本轮仍未验证**：上述改动（横屏、透亮度、CI 新步骤）**均未经 CI 重跑 / 真机确认**；真机帧率、功耗、温度、降级观感仍**全未实测**。
