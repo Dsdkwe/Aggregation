@@ -1,6 +1,6 @@
 # UI_REQUIREMENTS_ADDENDUM.md
 
-版本：1.1（含 2026-12-26 追加需求，见文末「追加需求 v1.1」）
+版本：1.2（原文 1.1 + 2026-12-26 第三轮标注：D-UI-01 已裁决为 Flutter，见 ADR-0020；原文正文未改写）
 状态：产品方向已确定，待 UI 原型设计
 来源：发起人提供（2026-12-26），本文件为原文收录，未经改写。
 后续修订须知：本文件中的技术前提已与现状核查结果不一致（见文末“核查记号”与 ADR-0017）。
@@ -134,17 +134,16 @@ ZL2 的 UI 主要作为布局和交互参考。
 
 UI 可以参考但不要求照搬。
 
-## 8. UI 交付要求（⚠️ 本节技术前提随 D-UI-01 待裁决：ADR-0017 裁决 fork ZL2 ⇒ Kotlin + Compose）
+## 8. UI 交付要求（D-UI-01 已裁决：**Flutter**（ADR-0020，2026-12-26 第三轮，待书面签字）；原「随 D-UI-01 待裁决 / Compose 备选」标注作废）
 
 AI 负责：
-
 - 将用户的布局草图转化为 UI 原型。
 - 设计横屏响应式布局。
-- 编写 Flutter 组件。（⚠️ D-UI-01：若按 ADR-0017 走 fork ZL2，则本项改为「编写 Jetpack Compose 组件」）
+- 编写 Flutter 组件。（D-UI-01 已裁定走 Flutter，本项按原文执行；原「若走 fork ZL2 则改为 Jetpack Compose 组件」的分支作废）
 - 实现导航和页面。
 - 连接设置数据模型。
 - 实现主题切换。
-- 编写 UI 测试。（⚠️ D-UI-01：随 UI 技术基底裁决，Compose 侧为 androidTest/Compose UI test）
+- 编写 UI 测试。（D-UI-01 已裁定 Flutter ⇒ `flutter test` 的 widget test，见 `launcher-ui/prototype/test/`）
 
 用户主要负责确认页面布局、功能入口和视觉方向。
 
@@ -182,15 +181,15 @@ AI 负责：
 11. 游戏视口必须保留圆角安全边距，并保证实时 F3 左上角信息可见。
 12. UI 使用 Flutter，业务逻辑与主题分离，为未来 Liquid Glass 主题预留能力。
 
-> ⚠️ **条款 12 的技术前提与 ADR-0017 冲突（D-UI-01，待发起人裁决）**：
-> ZL2 为 Kotlin + Jetpack Compose（无 Dart 代码），ADR-0017 已裁决「在 ZL2 上小改 ⇒ 用 Kotlin/Compose，附录 Flutter 条款作废」。
-> 本轮发起人指示中再次出现「UI 使用 Flutter」。两者必须二选一，**未裁决前不按 Flutter 新建工程**。
-> 条款 12 的实质要求（业务逻辑与主题分离、为 Liquid Glass 预留主题切换能力）不受影响，仍按 ADR-0017 在 Compose 侧落实。
+> ✅ **条款 12 的冲突已闭环（D-UI-01 于 2026-12-26 第三轮由发起人裁决 = 选 B 用 Flutter，见 `AI_CONTEXT/DECISIONS.md` ADR-0020，状态 Proposed 待书面签字）**：
+> - 原 ADR-0017「在 ZL2 上小改 ⇒ Kotlin/Compose，附录 Flutter 条款作废」被取代；`Dsdkwe/ZalithLauncher2`（GPL-3.0）转为**参考实现**，不可直接搬代码。
+> - **Kotlin 保留**，只承担系统侧（System Service / 权限 / ADB / Root / Activity / Service / JNI 桥接）；Flutter 通过版本化 `ControlApi` 平台通道调用它。
+> - 条款 12 的实质要求（业务逻辑与主题分离、为 Liquid Glass 预留主题切换能力）在 Flutter 侧落实，**且液态玻璃效果不得与业务逻辑绑定**。
+> - 第一个可运行原型已落在 `launcher-ui/prototype/`（横屏主界面 / 液态玻璃按钮与面板 / 玻璃底部导航 / 设置页 / 主题切换 / 四档降级），**尚未在真机或 CI 上验证过**。
 
 ## 核查记号（2026-12-26，非原文）
 
-- 原文第 1 节与第 8 节的“**采用 Flutter 实现**”与现状核查冲突：ZalithLauncher 2 的语言构成为
-  `Kotlin 8.07 MB / Java 2.10 MB / C 1.35 MB / Python 60 KB`，**无 Flutter 代码**（API `/languages`）。
-  若按发起人指示“在 ZL2 上小改”，则技术基底为 Kotlin + Jetpack Compose 而非 Flutter。
-  此项待发起人裁决，见 `AI_CONTEXT/DECISIONS.md` ADR-0017。
+- ~~原文第 1 节与第 8 节的“**采用 Flutter 实现**”与现状核查冲突……此项待发起人裁决，见 `AI_CONTEXT/DECISIONS.md` ADR-0017。~~
+  **（2026-12-26 第三轮更新：该冲突已由发起人裁决 = 用 Flutter，见 ADR-0020；ZL2 只作参考实现。原文第 1／8 节「采用 Flutter 实现」恢复有效。）**
+  事实复核仍然成立：ZalithLauncher 2 语言构成为 `Kotlin 8.07 MB / Java 2.10 MB / C 1.35 MB / Python 60 KB`，**无 Flutter 代码**（API `/languages`）。
 - ZL2 许可证 = **GPL-3.0**，与本仓库 `LICENSE`（GPL-3.0）兼容，fork 在法律上可行。

@@ -1,6 +1,9 @@
 # `launcher-ui` — Flutter 启动器主界面模块
 
-当前状态：**第一阶段仅定义职责与边界，未生成 Flutter 业务工程**（本机 Flutter 3.0.0 过旧，需 T-11 升级稳定版）。
+当前状态（2026-12-26 第三轮更新）：**技术栈已由 D-UI-01 裁决为 Flutter（ADR-0020，待发起人书面签字）**；已有一个**视觉原型工程** `prototype/`（无业务逻辑），业务工程尚未落地。
+
+- 工具链更正：**本机没有 Flutter/Dart**（`which flutter dart` 无输出），不存在「Flutter 3.0.0 过旧」的可用工具链；构建/分析/测试一律走 GitHub Actions（`.github/workflows/flutter-prototype-ci.yml`）。
+- 原型目录：`prototype/`（详见下节）。它**不含**任何业务逻辑、不调用 `ControlApi`，只验证视觉与降级路径。
 
 ## 职责
 - 实例列表、实例详情/设置、账号登录引导、下载与修复进度（含醒目的 **`待修复（N 项）`** 角标与 `BLOCKED` 阻断原因）、驱动与图形后端配置页、系统访问授权管理、插件市场与权限确认页、Agent 授权与确认票据弹窗。
@@ -16,3 +19,28 @@
 ## 计划依赖方向
 `launcher-ui` → 平台通道 `ControlApi` DTO → `runtime-manager` 应用层。不直接依赖其它 9 个底层模块的内部实现。
 设计参考：`docs/architecture/01_REQUIREMENTS_SPECIFICATION.md`（`REQ-UI-*`）、`DEVELOPMENT_RULES.md`、T-18 `docs/ui/DESIGN_TOKENS.md`（待草图确认）。
+
+## `prototype/` — Liquid Glass 视觉原型（D-UI-01 验证用，2026-12-26）
+
+目的：验证横屏主界面、液态玻璃按钮与面板、玻璃底部导航、设置页面、主题切换、低端设备降级六项；
+**展示层（presentation）专用，无业务逻辑、无 `ControlApi` 调用、无网络/文件访问**。
+
+分层（依赖方向严格单向 `pages → glass/theme → state`）：
+
+| 目录 | 内容 | 说明 |
+|---|---|---|
+| `shaders/glass_refract.frag` | 折射 + 三通道色散 + 内缘高光 | `#version 460 core` + `flutter/runtime_effect.glsl`；**uniform 顺序是硬契约**：首个 `vec2` 与首个 `sampler2D` 由引擎填，Dart 侧不设；`IMPELLER_TARGET_OPENGLES` 需 y 翻转 |
+| `lib/glass/glass_quality.dart` | `GlassQuality{off,lite,balanced,full}` + `DeviceProbe`（核数/内存）+ `pickGlassQuality()` | 阈值是**初值**，待真机实测调整；探测失败一律落 fallback，不抛错 |
+| `lib/glass/glass_engine.dart` | `GlassEngine.instance`（单例）、`warmup()`、`refraction()` | 用 `ui.ImageFilter.isShaderFilterSupported`（= `_impellerEnabled`）探测；任一条件不满足 **返回 `null`**，由 Widget 回退 blur+tint，不抛异常 |
+| `lib/glass/glass_widgets.dart` | `GlassPanel` / `GlassButton` / `GlassBottomNav` / `GlassNavItem` | `off` 档走纯色 Container，不用 `BackdropFilter`；`full` 且支持时 `ImageFilter.compose(blur, shader)` |
+| `lib/theme/glass_tokens.dart` | `GlassTokens extends ThemeExtension` | blurSigma / refractPx / dispersion / rimAlpha 按档位取值；实现 `copyWith`/`lerp` |
+| `lib/state/ui_settings.dart` | `UiSettings extends ChangeNotifier` | 原型**唯一**可变状态：`quality` / `themeMode` / `accent`；用户手动选档后覆盖设备默认 |
+| `lib/pages/` | `home_shell`（背景 + `IndexedStack` + 底部玻璃导航）、`main_page`（按需求 §2 锚点）、`settings_page`（外观/画质/预览/运行环境只读区） | 未实现的页用占位页，不放假状态 |
+| `test/` | `glass_quality_test.dart`（纯逻辑）、`shell_smoke_test.dart`（2400×1080 横屏 widget 冒烟） | 均为单元/widget 测试，**不代表真机可用** |
+
+依赖策略：**零外部 UI 依赖**（仅 `flutter` SDK + `flutter_lints`）。`fluid_glass`（`AndroidLiquidGlass` 的 Dart 移植）作为候选库记录在案，是否引入待真机性能实测后决定。
+
+验证通道：`.github/workflows/flutter-prototype-ci.yml`（`flutter analyze` + `flutter test` + `flutter build apk --debug --target-platform android-arm64`）。
+经 `flutter create` 生成的 `android/` **不入库**（在 CI 运行器内生成）。
+
+**尚未验证**：本机无 Flutter/Dart，Dart 代码与 `.frag` 从未本地编译；CI 尚未跑过；真机 Impeller 下的帧率/功耗/发热与降级观感全部未实测。

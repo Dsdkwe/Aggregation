@@ -140,7 +140,7 @@
 - **前置门禁（已满足，结论不变）**：2026-12-26 用最小 native 探针（`tools/kbase-probe/kbase_ver_probe.c`）调 `KBASE_IOCTL_VERSION_CHECK`（CSF nr 52）交叉验证，内核回写 `major=1 minor=30`，与 sysfs `r49p1-03bet0 (UK version 1.30)` 一致 → `UK/uAPI 1.30 < 1.34`，本机 G925 = panvk v13 **确实在 zenithblue 记录的 GPU hang 风险带**。同轮又用 `tools/kbase-probe/vk_probe.c` 对 zenithblue `panvk-kbase-v27.0.0`（Mesa 27.0.0-devel git-521d5e60aa，`libvulkan_panfrost.so` SHA-256 `96529f74…f63388`）做了直载 smoke test：instance 1.4.370、设备 `Mali-G925-Immortalis MC12`、`vkCreateDevice`/`vkCreateBuffer`/`vkAllocateMemory`/`vkBindBufferMemory` 全 `rc=0`（root 与非 root 一致，`PANVK_KBASE_TILER_IR=0` 亦通过）。**但** loader/AdrenoTools 包装路径、`vkCreateAndroidSurfaceKHR` 真实出图、长时高负载 GPU hang 复现仍未验 → 自定义 Mali 驱动继续只走实验白名单，不得作为用户可选项暴露，真机压测必须带 `PANVK_KBASE_TILER_IR` 开/关两组对照。
 - **构建依赖**：`JimVulkan` 需 NDK ≥ r29（r28 在 gralloc 代码处失败）；`faux123` 记录 NDK 27.3/API 29。若确定走自定义驱动，CI 需提供对应 NDK 版本。
 
-## ADR-0017：UI 技术基底裁决 —— fork ZalithLauncher2（Kotlin + Jetpack Compose），附录「采用 Flutter 实现」作废（**Proposed / 待发起人复核签字** — 2026-12-26 口头指示，尚无书面签署）
+## ADR-0017：UI 技术基底裁决 —— fork ZalithLauncher2（Kotlin + Jetpack Compose），附录「采用 Flutter 实现」作废（**Proposed / 待发起人复核签字** — 2026-12-26 口头指示，尚无书面签署）　→　**【2026-12-26 第三轮：已被 ADR-0020 部分取代（D-UI-01 裁定 B = Flutter）】**
 
 - **触发冲突**：`docs/requirements/UI_REQUIREMENTS_ADDENDUM.md` v1.0 第 1／8 节写「采用 Flutter 实现，UI 与业务逻辑分离」，但发起人同轮口头指示「ui 这边我让你直接看 zl2 启动器的 github 链接，基本上只要在它上面做一些小修改就行」。两者不可兼得。
 - **上游事实核查 `[已验证-上游源码]`（ZL2 = Kotlin + Jetpack Compose，无 Flutter）**：
@@ -171,7 +171,10 @@
   - 选 A（继续在 ZL2 上小改）⇒ Kotlin + Compose，Flutter 条款作废；
   - 选 B（用 Flutter 新建 UI）⇒ ZL2 只能当参考，不能在 fork 上小改，等于推翻本条。
   - 实质要求「业务逻辑与主题分离、为 Liquid Glass 预留主题能力」与选项无关，保留。
-- **待发起人签署（留空，不代填）**：
+- **D-UI-01 裁决结果（2026-12-26 第三轮，发起人在会话中明确表态）**：发起人给出 5 条理由后选定 **B = 优先采用 Flutter 作为启动器 UI 技术栈**（详见下方 `ADR-0020`）。据此：
+  - 本条「fork ZL2 作为 UI 与业务基座」以及「附录第 1／8 节『采用 Flutter 实现』作废」**两项被取代**；`Dsdkwe/ZalithLauncher2` fork 转为**参考实现 / 行为对照**，不再作为 UI 代码交付面；
+  - 本条其余内容（GPL-3.0 合规要求、ZL2 上游事实核查数据、CI 不可用密钥即可出包结论、`applicationId` 改包名安全性核实）**继续有效**，作为 ADR-0020 的事实依据保留。
+- **原待发起人签署栏（原件保留不动，未代填，未伪造签字）**：
   - 选择：☐ A（Kotlin+Compose / fork ZL2） ☐ B（Flutter 新建）
   - 发起人签字：____________ 日期：____________
 
@@ -219,3 +222,53 @@
   3. 把新 token 写入 `~/.git-credentials`（`chmod 600`），**不要**写入任何脚本/命令/仓库文件。
   4. 之后所有脚本一律从 `~/.git-credentials` 读，或使用 `curl -H @header_file`，禁止 `-H "Authorization: Bearer $TOKEN"` 出现在命令行（`/proc/*/cmdline` 对同用户可读）。
 - **纪律（写入 PROJECT_KNOWLEDGE_BASE）**：token 不得出现在脚本、日志、git 提交、命令行参数中。
+
+### ADR-0019 补记（2026-12-26 第三轮：新 PAT 的权限与暴露面）
+- **新凭据已落盘**：`~/.git-credentials` 已改为**新的 fine-grained PAT**（`github_pat_…`，120 B，`-rw-------`），`GET /user` 返回 `login Dsdkwe`，属主正确；旧 `ghp_…` 是否已在 GitHub 侧 Revoke **仍未确认**（需发起人自查）。
+- **新 PAT 的权限边界（实测）**：
+  - 可见仓库 9 个：`Aggregation`、`AliveAI`、`ZalithLauncher2`、`FCLDriverPlugin`、`NativeLibPlugin`、`aliceincradle_mosaicpatch`、`iqoo-temp-root`、`Manage`、`panvk-kbase-android-g925`。
+  - **无建仓权限**：`POST /user/repos` → `403 Resource not accessible by personal access token`。⇒「新建独立 UI 仓库」路线不可用，Flutter 原型改落在本仓库已预留的 `launcher-ui/prototype/`。
+  - **无写入权限**：`PUT /repos/Dsdkwe/Aggregation/contents/...` → `403 Resource not accessible by personal access token`；`git push origin main` → `remote: Permission to Dsdkwe/Aggregation.git denied to Dsdkwe. (403)`。**注意**：`GET /repos/...` 返回的 `permissions.admin/push == true` 是**用户对仓库的权限**，不代表 token 的授权范围，不可据此判断可写。
+  - ⇒ 结论：该 token 目前只具备**读**能力（Contents: Read-only），需发起人在 GitHub 上补勾 **Contents: Read and write**（以及推送 workflow 时可能需要的 **Actions: Read and write**、**Workflows: Read and write**）。
+- **暴露面未消除**：该 fine-grained token 的明文已在会话上下文中出现过，**仍按已泄露处理**；建议直接吊销重签，并按上节「轮换步骤」第 2 条补齐权限与最短过期时间。
+
+## ADR-0020：D-UI-01 裁决 —— 启动器 UI 技术栈改用 Flutter；Kotlin 保留为系统侧运行时桥（**Proposed / 待发起人书面签字** — 2026-12-26 会话明确表态，尚未书面签署）
+
+- **背景（D-UI-01 冲突闭环）**：ADR-0017（fork ZL2 ⇒ Kotlin + Jetpack Compose、Flutter 条款作废）与 `docs/requirements/UI_REQUIREMENTS_ADDENDUM.md` 条款 12（UI 使用 Flutter、业务逻辑与主题分离）不可兼得。
+- **发起人裁决（2026-12-26 第三轮，会话内明确表态）**：**优先采用 Flutter 作为启动器 UI 技术栈**。理由（发起人给出，原文要点）：
+  1. 未来要做 **Liquid Glass** 视觉主题；
+  2. 需要**统一管理**横屏 UI、组件、动画与主题；
+  3. UI 必须与 **Kotlin/Java/C++ 底层运行时解耦**；
+  4. 需要调研 `Kyant0/AndroidLiquidGlass` 与 `fluid_glass` 的 Flutter 移植可行性；
+  5. 优先验证 **Impeller 下 Shader / 折射 / 模糊 / 动画**性能。
+- **同时下达的三条硬约束**：
+  1. **液态玻璃效果不得与业务逻辑绑定**（玻璃只是 presentation 层外观）；
+  2. **Kotlin 保留**，继续承担系统服务 / 权限 / ADB / Root / Activity / Service / JNI 桥接；
+  3. 更新 D-UI-01 与 ADR-0017，**生成待发起人确认的决策记录，不得伪造签字**。
+- **决策（状态 Proposed，待签署）**：
+  - **UI 栈**：启动器主界面用 **Flutter**（Dart）实现，独立于游戏运行时；游戏 Activity 与游戏内悬浮层仍走原生（ADR-0002 未变）。
+  - **系统侧**：**Kotlin 保留**，负责 System Service、运行时权限、ADB、Root、Activity/Service 生命周期、JNI/C/C++ 桥接；Flutter ↔ Kotlin 的边界是**版本化 `ControlApi`（MethodChannel/EventChannel）**，UI 不得直接触碰 JVM 参数拼接、`-Xmx`、GC 探针、ELF 解析、sysfs 读写、Vulkan 创建、SHA/Ed25519 校验（与 `launcher-ui/README.md` 既有硬边界一致）。
+  - **主题/玻璃层**：`GlassTokens`（`ThemeExtension`）+ `GlassEngine`（`FragmentProgram`/`ImageFilter.shader`）自成一层，**只读 `UiSettings` 外观字段，不依赖任何业务状态**；业务逻辑不得反向依赖玻璃层。
+  - **降级为第一等公民**：`GlassQuality{off, lite, balanced, full}` 四档；`full` 才启用折射 shader，且必须同时满足 `ui.ImageFilter.isShaderFilterSupported`（上游源码：`=> _impellerEnabled`）、shader 已加载、盒子尺寸有效，任一不满足**返回 `null` 并由 Widget 回退到 blur+tint，不抛异常**。
+  - **依赖策略**：原型阶段**零外部 UI 依赖**（仅 Flutter SDK + `flutter_lints`），液态玻璃自绘；`fluid_glass` 记为候选库，是否引入待真机性能实测后决定（其许可与 Impeller 硬要求需一并评估）。
+- **调研结论 `[已验证-外部文档 / 上游源码]`**：
+  - `Kyant0/AndroidLiquidGlass`：Compose Multiplatform，Apache-2.0，release 2.0.2，Kotlin 99.7%；**不提供高层组件**（按钮/开关/滑块/底部标签需自行实现）；底层是 Android 13+ AGSL `RuntimeShader`；文档站 `kyant.gitbook.io/backdrop`。⇒ **不能直接作 Flutter 依赖**（与 ADR-0002 一致）。
+  - `fluid_glass` 0.6.1（pub.dev）：自称 `AndroidLiquidGlass`（backdrop）+ `Kyant0/Shapes` 的 Dart 移植，**折射/高光走 fragment shader + `ImageFilter.shader`，需要 Impeller**；后端不支持时 `isRuntimeShaderSupported()` 返回 `false` 并**自动降级为 blur/tint 而非报错**；含 `LiquidButton/LiquidPanel/LiquidBottomTabs/LiquidSettingsSection/LiquidSwitchTile/LiquidSliderTile` 等成品组件；两条用法约束：Backdrop 必须显式传入（无 inherited lookup）、包裹玻璃的 `Stack` 需 `clipBehavior: Clip.none`。
+  - Flutter 官方 fragment shaders：`.frag` 在 `pubspec.yaml` 的 `shaders:` 段声明，由 `flutter`/impellerc 编译进 asset；`ImageFilter.shader` **仅 Impeller 支持，Skia 下会 `throw UnsupportedError`**；ImageFilter 的 shader 有**两个引擎自动填的 uniform**——第一个 `sampler2D` = 输入图像、第一个 float（必须 `vec2`）= 图像宽高，**Dart 侧不得设置**；`IMPELLER_TARGET_OPENGLES` 下采样纹理需 y 翻转；不支持 UBO/SSBO/uint/bool，只支持 `sampler2D` 与两参数 `texture()`。
+  - 上游源码核实（`engine/src/flutter/lib/ui/painting.dart`，已下载 `/root/uicheck/painting.dart`）：`static bool get isShaderFilterSupported => _impellerEnabled;`；`ImageFilter.shader(FragmentShader shader, {FilterQuality filterQuality = FilterQuality.none})`；`FragmentShader` 提供**按名取槽位** `getUniformVec2/getUniformFloat/getUniformVec4(...) → *Slot`（槽位有 `set(...)`），原型据此**按名设值而不按索引**。
+  - api.flutter.dev 页脚显示查阅时 stable 为 **3.50.4（2026-12-21）**；`launcher-ui/README.md` 里「本机 Flutter 3.0.0 过旧」的记录随之更新（本机无 Flutter/Dart，工具链一律走 CI）。
+- **本轮产出（原型，`launcher-ui/prototype/`，提交 `1170e24` 本地已 commit，**尚未 push**）**：
+  - 结构：`shaders/glass_refract.frag`（77 行，SD 圆角盒 SDF 折射 + 三通道色散 + 内缘高光，uniform 顺序严格满足引擎契约）；`lib/glass/{glass_quality,glass_engine,glass_widgets}.dart`；`lib/theme/{glass_tokens,app_theme}.dart`；`lib/state/ui_settings.dart`；`lib/pages/{main_page,settings_page,home_shell}.dart`；`lib/main.dart`；`test/{glass_quality_test,shell_smoke_test}.dart`；`pubspec.yaml` / `analysis_options.yaml` / `.gitignore`。
+  - 覆盖的验证目标：横屏主界面（按附录 §2 锚点布局）、液态玻璃按钮与面板、玻璃底部导航、设置页面、主题切换（浅色/深色/跟随系统 + 4 主题色）、低端设备降级（四档 + 设备探测 `DeviceProbe` + 非 Impeller 自动回退提示）。
+  - CI：新增 `.github/workflows/flutter-prototype-ci.yml`，两个 job —— `analyze-and-test`（`flutter analyze --no-fatal-infos` + `flutter test`）、`android-debug-apk`（`flutter create --platforms=android` 后 `flutter build apk --debug --target-platform android-arm64`，**唯一能真实经 impellerc 编译 `.frag` 的通道**）。
+- **未验证（不得宣称可用）**：
+  - 本机**无 Flutter/Dart 工具链**，全部 Dart 代码与 77 行 shader **从未在本地编译**，首个 CI run 失败属预期内；
+  - CI **尚未运行**（提交未 push：token 无写权限，见 ADR-0019 补记）；
+  - 真机 Impeller 下的折射/模糊/动画**帧率、功耗、发热**全部**未实测**；降级档位的实际观感**未实测**；`pickGlassQuality` 的核数/内存阈值**为初值，待真机实测调整**。
+- **后果**：
+  - ADR-0017 的「fork ZL2 作 UI 基座」被取代，`Dsdkwe/ZalithLauncher2` 降级为**参考实现**；其 **GPL-3.0** 代码**不可**直接搬进 Flutter 工程（只能参考重写；若确要复用 Kotlin 侧代码，仍需逐文件登记来源 commit 并遵守 Section 7）。
+  - 新开工作项（待发起人确认）：Flutter 侧 `ControlApi` 契约、Kotlin 侧宿主插件（`FlutterActivity`/`FlutterEngine` 复用、`:game` 进程与 CHANNEL 边界）、Flutter 工具链版本锁定（写死 `flutter-version` 而非 `channel: stable`）、真机性能基线测量方案。
+  - 成本提示：放弃 ZL2 现有的 974 个 `.kt` 成品 UI，UI 层需从零重写；换来的是 UI 与运行时的彻底解耦与 Liquid Glass 视觉自由度。
+- **待发起人签署（留空，不代填，不伪造）**：
+  - 是否确认本决策：☐ 确认采用 Flutter（ADR-0020） ☐ 改用 A（Kotlin+Compose / fork ZL2）
+  - 发起人签字：____________ 日期：____________
