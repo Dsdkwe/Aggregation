@@ -198,11 +198,36 @@
 | `/vendor/lib64/hw/vulkan.mali.so` | → `mt6991/vulkan.mali.so` | `[已验证-本机]` |
 | `/dev/dri` | 不存在（Panfrost 主线的 `/dev/dri` 呈现路径不适用，走 kbase `/dev/mali0`） | `[已验证-本机]` |
 | `core_mask` / `fw_timeout` | `0xEE0077` / `1775` | `[已验证-本机]` |
-| `/sys/module/mali_kbase/version` | **空** | `[已验证-本机]` |
+| `/sys/module/mali_kbase_mt6991_r49/version` | `r49p1-03bet0 (UK version 1.30)`（先前读 `/sys/module/mali_kbase/version` 得空，因为真实模块名是 `mali_kbase_mt6991_r49`） | `[已验证-本机]` |
+| kbase 模块文件与 DDK | `/vendor_dlkm/lib/modules/mali_kbase_mt6991_r49.ko`（2,422,872 B），内嵌源码路径 `.../mt6991/mali_avalon/mali-r49p1/drivers/gpu/arm/midgard/...` → Arm DDK **r49p1** | `[已验证-本机]` |
 | dmesg 中的 DDK/uAPI 版本行 | 未出现（仅有 `mali 48000000.mali: Invalid PTE found @ level 2/3` 类告警） | `[已验证-本机]` |
-| **kbase uAPI 版本（1.34 阈值判定所需）** | **尚未取得** | `[待验证-真机]` |
+| **kbase uAPI（UK）版本** | **1.30**（低于 zenithblue 所述 1.34 阈值；口径一致性待 native 交叉验证） | `[已验证-本机]` + `[待验证-真机]` |
 
-**取数办法（待做，列入下一步）**：① 写最小 native 探针调用 kbase 的 `KBASE_IOCTL_VERSION_CHECK` / `GPU_INFO`（可与 `DeviceProbe.apk` 的 `:probe` 进程合并）；② 或用本机厂商内核源码的 Kbuild 版本号反推（MTK 侧一般不公开）。**该结论未取得前，Mali 自定义驱动不得作为默认可选项。**
+**取数办法与当前结论**：sysfs `version` 字段已直读到 `r49p1-03bet0 (UK version 1.30)`（DDK r49p1）。该字段是 kbase 对外导出的内核-用户态接口（UK）版本，与社区所说的 "kbase uAPI" 口径高度吻合，因此 **本机大概率落在 zenithblue 记录的 uAPI < 1.34 风险带内（本机 G925 = panvk v13）**。剩余待做：用最小 native 探针 `KBASE_IOCTL_VERSION_CHECK` / `GPU_INFO` 做一次交叉验证（可与 `DeviceProbe.apk` 的 `:probe` 进程合并）。**在该风险未规避前，Mali 自定义驱动不得作为默认可选项，仅走实验白名单；已知缓解开关 `PANVK_KBASE_TILER_IR=0`（重几何会变慢）。**
+
+
+### 2.2.10 本机已安装的第三方渲染器插件实测（一手数据，2026-12-26）
+
+本轮 `pm list packages` 发现：本机已存在 **11 个 `com.mio.plugin.renderer.*` 插件 APK**（即“驱动以 APK 交付、宿主按插件选渲染器”的形态），另有 `com.android.angle` 与 `com.fcl.plugin.mobileglues.ap`。未找到对应宿主应用（`pm list packages | grep -i mio` 仅剩插件），推测为历史安装残留。
+
+**对 ADR-0006 的参考价值（`[已验证-本机]` 包形态）**：插件 `base.apk`（以 `panvk_g925_14` 为例，5.68~6.68 MB）内容为 —— `assets/panfrost_icd.aarch64.json`（`api_version` `1.3.278`、`library_arch` `64`、`library_path` `libvulkan_panfrost.so`）+ `lib/arm64-v8a/libvulkan_panfrost.so` + `classes.dex`（Kotlin）+ 签名别名 `PANVK`。即 **一个驱动 = 一个 APK，内仅一个 `.so` 加一份 ICD JSON**，版本隔离交给 Android 包管理。本项目驱动管理层可直接对齐此形态（现状验证与回滚仍按 ADR-0006）。
+
+| 插件包（实测） | 主 `.so` | 体积 | Mesa 版本字符串 | `PANVK_KBASE_TILER_IR` |
+| --- | --- | --- | --- | --- |
+| `renderer.panvk_g925_14` | `libvulkan_panfrost.so` | 23,175,424 B | `PanVK-kbase beta.13-d4 (Mesa 26.3.0-devel git-f97e8c93c7)` | 无 |
+| `renderer.zenithblue.panvk` | `libvulkan_panfrost.so` | 同量级 | Mesa 26.3.0-devel | **有（唯一命中）** |
+| `renderer.soulexit.panvk` | `libvulkan_panfrost.so` | 同量级 | Mesa 27.0.0-devel | 无 |
+| `renderer.panvk.faux123` | `libvulkan_panfrost.so` | 同量级 | Mesa 26.3.0-devel | 无 |
+| `renderer.turnip2600d.r27d.sdk29` | `libvulkan_freedreno.so` | — | Mesa 26.0.0-devel | — |
+| `renderer.turnip2434.r27c.sdk33` | `libvulkan_freedreno.so` | 10,394,224 B | Mesa 24.3.4 | — |
+| `renderer.purplevk2500d.r27.sdk30.a6xx` | `libvulkan_freedreno.so` | 11,450,065 B | — | — |
+| `renderer.MGL.Magma` / `renderer.MGL.Espryt` | `libMobileGL.so` | 16,903,984 B / — | —（非 Mesa，MobileGL） | — |
+| `renderer.ltw` | `libltw.so` | 1,282,912 B | — | — |
+| `renderer.angle` | `libtinywrapper.so` | 13,928 B | — | — |
+
+**关键推断**：机上较旧的 G925 专用构建（`panvk_g925_14`，beta.13-d4）**没有 `PANVK_KBASE_TILER_IR` 开关**，而本机 `UK version 1.30` 正好落在它适用的风险带内。若要真机跑 PanVK，应选 **带该开关的新构建（如 zenithblue v27.0.0）**，而不是直接复用机上旧插件。
+
+**合规红线（不得依赖这些插件做分发）**：它们是第三方渠道安装的二进制，包内**无 LICENSE / NOTICE 文件**（`unzip -l` 未见），且正卡在 zenithblue 与 faux123 两支许可证义务上限；本机仅可用作**实验对照与包形态参考**，不得随本项目分发、也不得作为默认驱动来源。
 
 ---
 
@@ -274,7 +299,8 @@
 | --- | --- | --- |
 | 机型 / SoC / GPU | iQOO V2507A / MT6991 / Mali-G925-Immortalis 12 cores r0p1 | `[已验证-本机]` |
 | 内核模块 | `mali_kbase_mt6991_r49`（KSU root，Android 16） | `[已验证-本机]` |
-| kbase uAPI 版本 | **未取得**（sysfs 为空、dmesg 无相关行） | `[待验证-真机]` |
+| kbase uAPI（UK）版本 | `1.30`（`/sys/module/mali_kbase_mt6991_r49/version` = `r49p1-03bet0 (UK version 1.30)`），DDK r49p1 | `[已验证-本机]` |
+| 机上已装第三方渲染器插件 | 11 个 `com.mio.plugin.renderer.*`（含 G925 专用 PanVK，Mesa 26.3.0-devel beta.13-d4），无 LICENSE 文件 → 仅作参考 | `[已验证-本机]` |
 | PanVK 加载 / PanProbe 运行 | 未执行 | `[待验证-真机]` |
 
 **维护约定**：每轮调研后在本节追加/刷新行并提交（Conventional Commits：`docs(survey): ...`）；同一上游版本变动时必须同时更新 commit 与 Release 资产名，不允许只改星标数。
