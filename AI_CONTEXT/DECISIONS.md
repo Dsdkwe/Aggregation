@@ -139,3 +139,24 @@
 - **候选顺序**：`JimVulkan/mali-panvk`（MIT，源码可审计，唯一可进入发行链路评估）→ `zenithblue-oss/panvk-kbase-android`（多许可证，需按其 `NOTICE.md` 与 `LICENSES/` 逐项履行，含 GPL-2.0 WITH Linux-syscall-note 的 UAPI 头）→ 自建构建。`MrClone22/PanVK-Mali`（源码未发布，许可证缺位）与 `K11MCH1/AdrenoToolsDrivers`（无 LICENSE，含高通提取驱动）**不得进入发行链路**，仅可作本机实验对照或只读参考。
 - **前置门禁（已满足，结论不变）**：2026-12-26 用最小 native 探针（`tools/kbase-probe/kbase_ver_probe.c`）调 `KBASE_IOCTL_VERSION_CHECK`（CSF nr 52）交叉验证，内核回写 `major=1 minor=30`，与 sysfs `r49p1-03bet0 (UK version 1.30)` 一致 → `UK/uAPI 1.30 < 1.34`，本机 G925 = panvk v13 **确实在 zenithblue 记录的 GPU hang 风险带**。同轮又用 `tools/kbase-probe/vk_probe.c` 对 zenithblue `panvk-kbase-v27.0.0`（Mesa 27.0.0-devel git-521d5e60aa，`libvulkan_panfrost.so` SHA-256 `96529f74…f63388`）做了直载 smoke test：instance 1.4.370、设备 `Mali-G925-Immortalis MC12`、`vkCreateDevice`/`vkCreateBuffer`/`vkAllocateMemory`/`vkBindBufferMemory` 全 `rc=0`（root 与非 root 一致，`PANVK_KBASE_TILER_IR=0` 亦通过）。**但** loader/AdrenoTools 包装路径、`vkCreateAndroidSurfaceKHR` 真实出图、长时高负载 GPU hang 复现仍未验 → 自定义 Mali 驱动继续只走实验白名单，不得作为用户可选项暴露，真机压测必须带 `PANVK_KBASE_TILER_IR` 开/关两组对照。
 - **构建依赖**：`JimVulkan` 需 NDK ≥ r29（r28 在 gralloc 代码处失败）；`faux123` 记录 NDK 27.3/API 29。若确定走自定义驱动，CI 需提供对应 NDK 版本。
+
+## ADR-0017：UI 技术基底裁决 —— fork ZalithLauncher2（Kotlin + Jetpack Compose），附录「采用 Flutter 实现」作废（Accepted — 发起人 2026-12-26 口头指示；建议发起人复核签字）
+
+- **触发冲突**：`docs/requirements/UI_REQUIREMENTS_ADDENDUM.md` v1.0 第 1／8 节写「采用 Flutter 实现，UI 与业务逻辑分离」，但发起人同轮口头指示「ui 这边我让你直接看 zl2 启动器的 github 链接，基本上只要在它上面做一些小修改就行」。两者不可兼得。
+- **上游事实核查 `[已验证-上游源码]`（ZL2 = Kotlin + Jetpack Compose，无 Flutter）**：
+  - GitHub `/languages`：Kotlin 8,066,596 / Java 2,096,674 / C 1,352,665 / Python 60,885 / Makefile 4,722 / C++ 2,040 —— **无 Dart**。
+  - `settings.gradle.kts` 模块：`:ZalithLauncher`、`:LWJGL`（`:patches`、`:lwjgl-3.3.3`、`:lwjgl-3.4.1`）、`:LayerController`、`:ColorPicker`、`:CardGrid`、`:Terracotta`、`:InputMap`、`:Guide`、`:PetLib`。
+  - `ZalithLauncher/build.gradle.kts`：`alias(libs.plugins.kotlin.compose)`、`buildFeatures { compose = true }`、`androidx.compose.bom` + material3 + `hilt-navigation-compose` + `coil-compose` + ktor + kotlinx-serialization；`compileSdk` 取变量、`minSdk = 26`、`targetSdk = 34`、`ndkVersion = "25.2.9519653"`。app 模块内有 **974 个 `.kt`**。
+  - 上游 CI `.github/workflows/build.yml`：`ubuntu-latest` + JDK 21 + `gradle/actions/setup-gradle@v5` + `sdkmanager --install "ndk;27.0.12077973"`，matrix `arch = all/arm/arm64/x86/x86_64`。
+- **决策**：以 **fork ZL2** 作为 UI 与业务基座；**附录第 1／8 节「采用 Flutter 实现」作废**，附录其余条款全部保留（横屏主线、主界面元素位置、全局设置 13 项、实例独立设置 19 项且须能看出继承/覆盖来源、ADB 与 Root 只在全局设置维护、下载源默认不内置并走独立文本配置文件且不得执行任意脚本、不重复开发 ZL2 已成熟功能、每页先交可运行原型、六条禁令）。
+  - 若发起人坚持 Flutter，本条可被推翻，但必须二选一：「在 ZL2 上小改」⇒ Kotlin+Compose；「用 Flutter」⇒ 只能把 ZL2 当参考、不能在其上小改。
+- **已执行（本轮）**：
+  - fork 创建 **`Dsdkwe/ZalithLauncher2`**（public，`fork=true`，默认分支 `main`），上游基准 commit `be191e5d7c318ce0d8bb99ece44e6d91d7dadd79`（ZL2 `main`）。
+  - 骨架提交 **`0d7a7eba71ad65d9b920489bd76dd738adfb329f`**（用 GitHub Git Data API 直接生成，避免在设备上全量克隆 1.18 GB）：
+    1. `ZalithLauncher/gradle.properties`：`launcher_name`/`launcher_app_name` → `Aggregation`、`launcher_short_name` → `AGG`、`url_home` → 本仓库、`launcher_version_name` 2.9.3 → **0.1.0**、`launcher_version_code` 200053 → **1**。
+    2. `ZalithLauncher/build.gradle.kts`：`applicationId` → **`com.dsdkwe.aggregation`**（原为 `com.movtery.zalithlauncher` + 后缀 `.v2`），**`namespace` 保持 `com.movtery.zalithlauncher` 不变**以缩小改动面；可与原版 ZL2 并存安装。
+    3. 新增 `AGGREGATION_FORK.md`：fork 来源、改动清单、GPL-3.0 声明、**不向上游提 PR**（遵守上游 `AGENTS.md`）。
+  - **无密钥构建已核实可用 `[已验证-上游源码]`**：缺 `LEGAL_DOCS_TOKEN` 时 `fetchLegalDocs` 只 warn「APK 不打包协议文本」不失败；`OAUTH_CLIENT_ID`／`CURSEFORGE_API_KEY` 经 `getKeyFromLocal` 缺省为空串。
+  - 已手工 `workflow_dispatch` 触发 fork 的 `Build CI`（run id `51939571625`）验证云端出包能力。
+- **影响**：T-11 中「升级 Flutter stable、`flutter doctor -v`」一项随本裁决作废；Android SDK/NDK 由 fork 的 CI 提供，本机（无 SDK）不需要装。Aggregation 本仓库 `launcher-ui` 等模块由「独立新建工程」改为「fork 内小改」，本仓库继续承担架构文档／ADR／探针工具的角色。
+- **待办（裁决后执行）**：① 全局设置／实例设置的继承与覆盖模型如何落到 ZL2 现有 `Setting`/`Config` 体系；② 下载源改为「默认不内置 + 独立文本配置导入」需改造 ZL2 内置源与其格式（同时调查 FCL 下载源格式）；③ 上游 CI 的 5 架构 matrix 与本项目「仅 `arm64-v8a`」策略对齐。

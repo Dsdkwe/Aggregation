@@ -76,6 +76,15 @@ bash tests/run_phase1_tests.sh
 
 详细执行时间、用例数量与结果记录于 `docs/architecture/PHASE1_VERIFICATION_REPORT.md` 与 `tests/phase1/reports/phase1_test_report.json`（每次运行脚本自动刷新 JSON 与 Markdown 报告；可通过环境变量 `TURNIP_SO` 与 `PROBE_JAVA_BIN` 传入真机路径或外部二进制，报告记录对应输入路径与 SHA-256）。
 
+## UI 技术基底裁决与「骨架」落地（2026-12-26，ADR-0017）`[已验证-上游源码]`
+- **裁决**：发起人指示「ui 直接看 ZL2 的 github 链接，基本上在它上面做小修改就行」→ UI 基座改为 **fork `ZalithLauncher/ZalithLauncher2`**。附录 `docs/requirements/UI_REQUIREMENTS_ADDENDUM.md` 第 1／8 节「采用 Flutter 实现」**作废**（ZL2 实测为 Kotlin + Jetpack Compose，无 Dart 代码：Kotlin 8.07 MB / Java 2.10 MB / C 1.35 MB，974 个 `.kt`）；附录其余条款全部保留。**此项需发起人复核签字**。
+- **已完成**：
+  - 创建 fork **`Dsdkwe/ZalithLauncher2`**（public，上游基准 `be191e5d7c318ce0d8bb99ece44e6d91d7dadd79`）。
+  - 骨架提交 **`0d7a7eb`**：品牌改为 `Aggregation`（`launcher_name`/`app_name`/`short_name=AGG`/`url_home`）、版本 `0.1.0`（`version_code=1`）、`applicationId` 改为 **`com.dsdkwe.aggregation`**（`namespace` 仍为上游 `com.movtery.zalithlauncher`）、新增 `AGGREGATION_FORK.md`（GPL-3.0 + 不向上游提 PR）。
+  - 云端出包路径打通：fork 自带 `push_ci.yml`（push/手动 → `build.yml`，`ubuntu-latest` 预装 Android SDK + JDK 21 + `sdkmanager --install ndk;27.0.12077973`），已 `workflow_dispatch` 触发 run `51939571625`。**本机无 Android SDK 不再是阻塞**（T-11 的「装 SDK/NDK」改由 fork CI 承担；T-11 的 Flutter 项作废）。
+- **未验证／待办**：fork CI 是否真能出 Debug APK（run `51939571625` 进行中）；`applicationId` 变更是否会踩到 ZL2 内部硬编码包名（需实装验证）；全局/实例两套配置与继承模型、下载源「默认不内置」如何改造 ZL2。
+- **对整体路线的影响**：Aggregation 本仓库保留架构文档／ADR／探针工具角色；实际 App 代码在 fork 内演进，两边通过 ADR 与文档对齐。
+
 ## 下一步最小可执行任务（按优先级，已适配“无电脑 + Operit”约束，ADR-0015）
 
 1. **发起人在 iQOO 上用 Operit 接手本阶段工程快照**：按根目录 `OPERIT_QUICKSTART.md` 解压 zip、导入 Operit 工作区、粘贴内置提示词，跑基线脚本与 `tools/operit/android_device_probe.sh`（默认不调 `su`；经用户确认后加 `--probe-root`），把报告 zip 发回本对话。注意 PRoot 内 Java 结果只作逻辑参考。
