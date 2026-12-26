@@ -3,6 +3,15 @@
 > **填写纪律**：所有字段必须来自真机实际观察/测量。**不允许估算、不允许填「大概」「约」**；没测就写「未测」。
 > 由发起人在真机上执行并回填；助手不得代填任何数字。
 
+**候选被测产物（已下载就绪，尚未装机；两条互为对照）**
+
+| 产物 | 路径 | 大小 | SHA256 | commit / run |
+|---|---|---|---|---|
+| 第五轮（横屏 + 透亮度调参） | `/storage/emulated/0/Download/ui-proto-apk-v2/app-debug.apk` | 76,900,954 B | `0c98f202f14320b73deba065a9134d9b0851238ef5e0748229c869aa6f794a09` | `f4d968a` / `51955305140` |
+| 基线（未调参，对照用） | `/storage/emulated/0/Download/ui-proto-baseline/app-debug-337c01b-run51948139328.apk` | 76,900,702 B | `d0de921600b202ca2c7534cea4b63da3487c717a2c689951c3e12f7830d4ad20` | `337c01b` / `51948139328` |
+
+> 第五轮 APK 已用 apktool 解包核对：`AndroidManifest.xml` 第 14 行 `<activity ... android:screenOrientation="sensorLandscape" ...>`（CI 侧证据，**真机横屏实效仍未测**）。
+
 ## 0. 被测对象
 
 | 项 | 值 |

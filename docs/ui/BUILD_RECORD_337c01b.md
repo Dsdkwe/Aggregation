@@ -99,6 +99,10 @@
 | CI run | `51955305140`（`flutter-prototype-ci`，两个 job `completed / success`） |
 | artifact `ui-prototype-debug-apk` | id `17915100866`，42,129,260 字节（zip） |
 | artifact `ui-prototype-build-info` | id `17915100867`，1,493 字节 |
+| 本机路径（已下载） | `/storage/emulated/0/Download/ui-proto-apk-v2/app-debug.apk`（配套 `ui-prototype-debug-apk.zip`、`SHA256SUMS.txt`） |
+| APK 大小 / **APK SHA256** | 76,900,954 字节 / **`0c98f202f14320b73deba065a9134d9b0851238ef5e0748229c869aa6f794a09`** |
+| zip SHA256 | `11563481b18271cbb64da6b1f7f1a14c1ea240545a8933d523d0aee70db09c37`（`unzip -t` 通过，APK 条目 OK） |
+| APK 内 manifest 核对 | apktool 解包后 `AndroidManifest.xml` 第 14 行 `<activity ... android:screenOrientation="sensorLandscape" ...>`（**CI/静态证据；真机横屏实效未测**） |
 | 本轮改动 | 强制横屏（Dart `SystemChrome` + manifest `sensorLandscape`）；非 off 档 blur 22/14/8 → 18/12/6，panelFill α 深 0.36→0.24 / 浅 0.48→0.34，rim 0.34/0.22/0.12 → 0.42/0.28/0.16，border α 0.28→0.34 |
 | 真机状态 | **未装机验证**（帧率 / 温度 / 功耗 / 观感全部未测，见 `REAL_DEVICE_TEST_REPORT_TEMPLATE.md`） |
 

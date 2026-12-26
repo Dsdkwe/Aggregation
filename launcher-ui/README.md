@@ -55,4 +55,5 @@
 - **新增 CI 步骤**：`Record toolchain versions (build record)` + artifact `ui-prototype-build-info`（把 gradle-wrapper / AGP / manifest 横屏行留证）。
 - **基线产物已封存**（不可覆盖）：`/storage/emulated/0/Download/ui-proto-baseline/app-debug-337c01b-run51948139328.apk`，SHA256 `d0de921600b202ca2c7534cea4b63da3487c717a2c689951c3e12f7830d4ad20`。
 - 文档：`docs/ui/GLASS_QUALITY_TIERS.md`、`docs/ui/FLUID_GLASS_EVALUATION.md`、`docs/ui/BUILD_RECORD_337c01b.md`、`docs/ui/REAL_DEVICE_TEST_REPORT_TEMPLATE.md`、`docs/ui/ADR-0017_0020_REVIEW_DRAFT.md`。
-- **本轮仍未验证**：上述改动（横屏、透亮度、CI 新步骤）**均未经 CI 重跑 / 真机确认**；真机帧率、功耗、温度、降级观感仍**全未实测**。
+- **第五轮 APK 已就绪（未装机）**：`/storage/emulated/0/Download/ui-proto-apk-v2/app-debug.apk`（76,900,954 B，SHA256 `0c98f202f14320b73deba065a9134d9b0851238ef5e0748229c869aa6f794a09`，commit `f4d968a` / run `51955305140`）；基线 APK（`d0de9216…`）保持未动。
+- **本轮验证状态**：CI 侧 ✅（run `51955305140` 两 job 全绿、artifact 取证）；**真机侧仍全未验证**——横屏实效、透亮度观感、帧率、功耗、温度、降级观感均未实测。
