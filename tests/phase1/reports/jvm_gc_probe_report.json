@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "javaBin": "/root/.sdkman/candidates/java/current/bin/java",
-  "javaSha256": "f13d09779157917491972434de046fbaebc579f9b5798d1fb738c350378c4c6b",
-  "javaMajor": 20,
+  "javaBin": "/usr/bin/java",
+  "javaSha256": "43c4d195769fe77e563f1e87b8c08ba1735e042296059b9069dc5e3fed043817",
+  "javaMajor": 17,
   "results": {
     "G1": {
       "collector": "G1",
@@ -11,7 +11,7 @@
         "-XX:+UseG1GC"
       ],
       "marker": "Using G1",
-      "javaMajor": 20,
+      "javaMajor": 17,
       "attempts": [
         {
           "flags": [
@@ -23,7 +23,7 @@
           "passedInitProbe": true
         }
       ],
-      "durationMs": 38.31
+      "durationMs": 52.47
     },
     "PARALLEL": {
       "collector": "PARALLEL",
@@ -32,7 +32,7 @@
         "-XX:+UseParallelGC"
       ],
       "marker": "Using Parallel",
-      "javaMajor": 20,
+      "javaMajor": 17,
       "attempts": [
         {
           "flags": [
@@ -44,7 +44,7 @@
           "passedInitProbe": true
         }
       ],
-      "durationMs": 38.03
+      "durationMs": 87.52
     },
     "ZGC": {
       "collector": "ZGC",
@@ -53,7 +53,7 @@
         "-XX:+UseZGC"
       ],
       "marker": "Using The Z Garbage Collector",
-      "javaMajor": 20,
+      "javaMajor": 17,
       "attempts": [
         {
           "flags": [
@@ -65,13 +65,13 @@
           "passedInitProbe": true
         }
       ],
-      "durationMs": 49.97
+      "durationMs": 99.45
     },
     "ZGC_GENERATIONAL": {
       "collector": "ZGC_GENERATIONAL",
       "supported": false,
       "reason": "NOT_GENERATIONAL",
-      "javaMajor": 20,
+      "javaMajor": 17,
       "attempts": [
         {
           "flags": [
@@ -95,7 +95,7 @@
           "generationalEvidence": "PrintFlagsFinal has no ZGenerational=true flag"
         }
       ],
-      "durationMs": 119.37
+      "durationMs": 280.68
     }
   }
 }
