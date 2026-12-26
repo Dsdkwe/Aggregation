@@ -203,5 +203,8 @@
 - **版本锁定**：workflow 两个 job 改 `flutter-version: 3.50.4`（不再只用 `channel: stable`）。
 - **`fluid_glass 0.6.1`**：`sdk ^3.13.0` / `flutter >=3.47.0`（兼容当前基线），需 Impeller，带 14 个 `.frag`、146 dart 文件/2.1MB、传递依赖 `material_ui ^1.11.1` / `cupertino_ui ^1.1.7`；**结论：本轮不引入，保持零外部依赖**。
 - **四档降级参数/开销**已写成 `docs/ui/GLASS_QUALITY_TIERS.md`（含本轮透亮度调参：blur 18/12/6、panelFill α 0.24/0.34、rim 0.42/0.28/0.16、border 0.34，off 档未动）；GPU 开销**只做结构性描述，无任何帧率/功耗数字**。
-- **强制横屏双保险**：`main.dart` 的 `SystemChrome.setPreferredOrientations` + CI 给生成的 AndroidManifest 追加 `screenOrientation=sensorLandscape`（**待 CI/真机验证**）。
+- **强制横屏双保险**：`main.dart` 的 `SystemChrome.setPreferredOrientations` + CI 给生成的 AndroidManifest 追加 `screenOrientation=sensorLandscape`（✅ CI 侧 run `51955305140` 验证通过，artifact 第 6 行 `<activity android:screenOrientation="sensorLandscape"`；**真机确认仍待做**）。
+- **第五轮提交与 CI 结果（2026-12-26 追加）**：第五轮改动已提交 `f4d968a` 并推送 `main`；`flutter-prototype-ci` run `51955305140` 两个 job **全 success**（`analyze` + `test` 均过 → 既有 widget 断言未被新参数破坏；`Enforce landscape…` / `Record toolchain versions` 新步骤 success）。artifact：`ui-prototype-debug-apk` id `17915100866`（42,129,260 B）、`ui-prototype-build-info` id `17915100867`（1,493 B）。
+- **工具链字面值已闭环**：`ui-prototype-build-info/toolchain.txt` 给出 `distributionUrl=…gradle-9.5.0-all.zip`、`id("com.android.application") version "9.3.1"`、`id("org.jetbrains.kotlin.android") version "2.4.20"`、`openjdk 17.0.21.1`（Temurin）；**Gradle/KGP 的「推断」标记已撤销**。
+- **真机数据仍然为零**：帧率 / 温度 / 功耗 / 降级观感**全未实测**，唯一填写入口 `docs/ui/REAL_DEVICE_TEST_REPORT_TEMPLATE.md`「没测就写未测」。
 - **文档**：`docs/ui/` 五份（四档开销、fluid_glass 评估、构建记录与 SHA256、真机报告模板、ADR-0017/0020 待审核稿）；ADR 仍为 Proposed，**未代签**。

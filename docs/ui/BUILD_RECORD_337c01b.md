@@ -33,8 +33,9 @@
 | DevTools | 2.61.0 | 日志字面值 |
 | JDK | 17（temurin，`actions/setup-java@v4`） | 工作流定义 + 日志 |
 | **AGP（Android Gradle Plugin）** | **9.3.1** | APK 内 `META-INF/com/android/build/gradle/app-metadata.properties` 字面值 `androidGradlePluginVersion=9.3.1` |
-| **Gradle** | **9.5.0**（`flutter create` 模板默认） | ⚠️ **推断**：CI 日志未见 Gradle 版本字面值；依据 Flutter `3.50.4`（commit `fd84ba6db8`）`packages/flutter_tools/lib/src/android/gradle_utils.dart` 的常量 `templateDefaultGradleVersion='9.5.0'`。本轮已在 CI 加「Record toolchain versions」步骤，**下一次 run 的 `ui-prototype-build-info` artifact 会给出 `gradle-wrapper.properties` 字面值**，届时以新证据替换本行为 `[已验证-CI 日志]` |
-| Kotlin Gradle Plugin | 2.4.20（模板默认 `templateKotlinGradlePluginVersion`） | 同上（模板常量推断） |
+| **Gradle** | **9.5.0** | ✅ **已升级为字面值证据**：run `51955305140` 的 `ui-prototype-build-info/toolchain.txt` 中 `gradle-wrapper.properties` → `distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-all.zip`（与先前基于 `gradle_utils.dart` 常量 `templateDefaultGradleVersion='9.5.0'` 的推断一致） |
+| Kotlin Gradle Plugin | 2.4.20 | ✅ 同上 artifact：`settings.gradle.kts` → `id("org.jetbrains.kotlin.android") version "2.4.20" apply false` |
+| JDK 补全 | `openjdk 17.0.21.1` / Temurin-17.0.21.1+2 | ✅ 同上 artifact `## java` 段字面值 |
 | compileSdk / minSdk / targetSdk | 36 / 24 / 36（Flutter `FlutterExtension.kt` 模板默认） | 上游源码 |
 | NDK | `28.2.13676358`（模板默认） | 上游源码 |
 
@@ -78,4 +79,27 @@
 | `Record toolchain versions (build record)` | 把 `flutter --version` / `dart --version` / `java -version` / `gradle-wrapper.properties` / `settings.gradle.kts` 插件 / `app/build.gradle.kts` / manifest 横屏行写入 `build-info/toolchain.txt` |
 | `Upload build record (toolchain versions)` | 上传 artifact `ui-prototype-build-info`（保留 30 天） |
 
-⚠️ 以上新增步骤**尚未在 CI 上跑过**（本轮 commit 推送后才会验证）；在 CI 绿之前，`docs/ui` 里的横屏与构建记录链路都只能标注为「已实现待验证」。
+⚠️→✅ **已验证**：以上步骤在 run `51955305140`（提交 `f4d968a`）上全部 `completed / success`，两个 job 全绿：
+
+| 步骤 | run `51955305140` 结果 |
+|---|---|
+| `Set up Flutter (pinned)`（3.50.4） | success（两个 job 均用 3.50.4，无 stable 漂移） |
+| `Enforce landscape orientation in AndroidManifest` | success；artifact 中 `## manifest orientation` → `6:        <activity android:screenOrientation="sensorLandscape"` |
+| `Record toolchain versions (build record)` | success（详见 §2 的字面值证据） |
+| `Upload build record (toolchain versions)` | success，artifact `ui-prototype-build-info` id `17915100867`，1493 字节，保留 30 天 |
+| `analyze` + `test`（含新增的 main.dart 横屏调用与 glass_tokens 新参数） | success（既有 widget 断言未被破坏） |
+
+## 6. 第五轮构建记录（横屏 + 透亮度调参版，真机验证用）
+
+> 基线 APK（§1）**不动**；本记录是新的独立产物。
+
+| 项 | 值 |
+|---|---|
+| 提交 | `f4d968a`（`main`，已推送） |
+| CI run | `51955305140`（`flutter-prototype-ci`，两个 job `completed / success`） |
+| artifact `ui-prototype-debug-apk` | id `17915100866`，42,129,260 字节（zip） |
+| artifact `ui-prototype-build-info` | id `17915100867`，1,493 字节 |
+| 本轮改动 | 强制横屏（Dart `SystemChrome` + manifest `sensorLandscape`）；非 off 档 blur 22/14/8 → 18/12/6，panelFill α 深 0.36→0.24 / 浅 0.48→0.34，rim 0.34/0.22/0.12 → 0.42/0.28/0.16，border α 0.28→0.34 |
+| 真机状态 | **未装机验证**（帧率 / 温度 / 功耗 / 观感全部未测，见 `REAL_DEVICE_TEST_REPORT_TEMPLATE.md`） |
+
+> 本记录的「真机观感是否达预期」结论唯一入口是 `docs/ui/REAL_DEVICE_TEST_REPORT_TEMPLATE.md`，禁止估算填数。

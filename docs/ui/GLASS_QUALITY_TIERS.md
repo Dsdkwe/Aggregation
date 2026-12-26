@@ -3,6 +3,7 @@
 - 适用代码：`launcher-ui/prototype/lib/glass/glass_quality.dart`、`lib/theme/glass_tokens.dart`、`lib/glass/glass_engine.dart`、`lib/glass/glass_widgets.dart`
 - 版本：2026-12-26 第五轮（对应用户清单第 5 条）
 - **纪律声明**：本文的「GPU 开销」栏**只做结构性描述（谁做了多少次 GPU 工作）**，不含任何帧率 / 功耗 / 温度数字。**真机未实测**，任何数值待 `REAL_DEVICE_TEST_REPORT_TEMPLATE.md` 回填后替换。
+- **CI 状态（2026-12-26 补）**：本文所述的第五轮取值（blur 18/12/6 等）已随提交 `f4d968a` 经 run `51955305140` 的 `flutter analyze` + `flutter test` 通过（**能编译、既有断言未破坏**）；**真机观感/开销仍为未测**。
 
 ## 1. 设备探测与阈值
 

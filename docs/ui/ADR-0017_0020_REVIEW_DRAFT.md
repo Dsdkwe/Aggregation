@@ -24,12 +24,15 @@
 | `fluid_glass` 是否引入 | **已有结论**：兼容但本轮不引入，维持零外部依赖（见 `docs/ui/FLUID_GLASS_EVALUATION.md`）；复议条件已写明 |
 | 本机无 Flutter/Dart、Dart 代码只在 CI 编译 | 未变化（仍如此） |
 
-另外本轮新增但**尚未经 CI 验证**的实现项（不得记作已验证）：
-- CI 步骤 `Enforce landscape orientation in AndroidManifest`（`android:screenOrientation="sensorLandscape"`）
-- CI 步骤 `Record toolchain versions (build record)` + artifact `ui-prototype-build-info`
-- `lib/main.dart` 里的 `SystemChrome.setPreferredOrientations([landscapeLeft, landscapeRight])`
-- `docs/ui` 四份文档 + 本评审稿
-- `glass_tokens.dart` 的透亮度调整（**未经真机验证**，属待观感确认的取值）
+另外本轮新增实现项的验证状态（**CI 已验证 ≠ 真机已验证**）：
+
+| 实现项 | CI 状态（run `51955305140`，提交 `f4d968a`） | 真机状态 |
+|---|---|---|
+| CI 步骤 `Enforce landscape orientation in AndroidManifest`（`android:screenOrientation="sensorLandscape"`） | ✅ success，artifact 第 6 行可证 | 仍待真机 |
+| CI 步骤 `Record toolchain versions` + artifact `ui-prototype-build-info` | ✅ success（id `17915100867`） | 不适用 |
+| `lib/main.dart` 的 `SystemChrome.setPreferredOrientations(...)` | ✅ `analyze` + `test` 通过（能编译） | **横屏实效仍待真机确认** |
+| `glass_tokens.dart` 透亮度调整 | ✅ 编译与既有断言未被破坏 | **观感仍待真机确认**（未经真机验证的取值） |
+| `docs/ui` 四份文档 + 本评审稿 | 入库随 `f4d968a` 之后提交 | 不适用 |
 
 ## 3. 需要发起人裁决的三项（仅列选项，不代选）
 

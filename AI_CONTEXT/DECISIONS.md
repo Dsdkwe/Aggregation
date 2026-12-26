@@ -280,3 +280,8 @@
 - 仍未验证（不得宣称可用）：真机 Impeller 下的帧率 / 功耗 / 发热 / 降级观感；`pickGlassQuality` 阈值仍为初值。真机数据入口为 `docs/ui/REAL_DEVICE_TEST_REPORT_TEMPLATE.md`。
 - `fluid_glass` 本轮结论：兼容但不引入，维持零外部 UI 依赖（复议条件见 `docs/ui/FLUID_GLASS_EVALUATION.md`）。
 - 本轮新增待审核文件：`docs/ui/ADR-0017_0020_REVIEW_DRAFT.md`（含三条待裁决项与**空白**签字栏）、`docs/ui/GLASS_QUALITY_TIERS.md`、`docs/ui/FLUID_GLASS_EVALUATION.md`、`docs/ui/BUILD_RECORD_337c01b.md`、`docs/ui/REAL_DEVICE_TEST_REPORT_TEMPLATE.md`。
+### 第五轮 CI 验证补记（2026-12-26，助手，**仍未签署任何 ADR**）
+- 提交 `f4d968a` 已推送 `main`；`flutter-prototype-ci` run `51955305140` 两个 job **全 success**：`analyze`/`test` 通过、`Enforce landscape orientation in AndroidManifest` 成功（artifact 中 `6: <activity android:screenOrientation="sensorLandscape"`）、`Record toolchain versions` 成功。
+- 第 4 条（锁定 Flutter 版本）从此不是「待验证的改动」，而是**已由 CI 验证生效**的事实：两 job 实际使用 3.50.4。
+- 第 2 条的 Gradle 版本证据缺口已补：`ui-prototype-build-info/toolchain.txt` 给出 Gradle **9.5.0**、AGP **9.3.1**、Kotlin **2.4.20**、JDK **17.0.21.1 (Temurin)** 字面值；原「推断」标注已撤销。
+- **未变**：ADR-0017 / ADR-0020 仍 `Proposed / 待发起人书面签字`，签字栏留空；真机帧率 / 功耗 / 温度 / 降级观感仍为**全未实测**。
