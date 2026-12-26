@@ -186,10 +186,13 @@
 
 ### 9.4 CI 与**未验证**状态
 - 新增 `.github/workflows/flutter-prototype-ci.yml`：job `analyze-and-test`（`flutter analyze --no-fatal-infos` + `flutter test --reporter expanded`）、job `android-debug-apk`（`flutter create --platforms=android` → `flutter build apk --debug --target-platform android-arm64`，artifact `ui-prototype-debug-apk`，保留 14 天）；路径过滤仅 `launcher-ui/prototype/**` + 该 workflow 文件本身，不影响 `phase1-ci.yml`；`subosito/flutter-action@v2` 用 `channel: stable` **未锁版本**（待发起人决定是否写死 `flutter-version`）。
-- 仅本地用 python `yaml.safe_load` 验过 YAML 合法；**该 workflow 从未被 GitHub 解析或运行** ⇒ `analyze` / `test` / `build apk` / `impellerc` 编译 `.frag` **全部未执行**；真机 Impeller 帧率 / 功耗 / 发热 / 降级观感**全未实测**。
+- **`[已验证-CI]` 2026-12-26 首次云端运行全绿**：push 成功后 `flutter-prototype-ci` run **`51948139328`**（head `337c01b`）= `completed success`（12:31:50Z → 12:35:43Z，attempt 1）；`analyze-and-test` 与 `android-debug-apk` **两 job 的每个 step 均 success**（pub get / analyze / test / Set up JDK 17 / Generate android platform scaffold / Compile shaders and build debug APK (arm64) / Upload debug APK）。⇒ **`impellerc` 真的编译了 76 行 `glass_refract.frag`**，shader 契约（首 `vec2 uImageSize` + 首 `sampler2D uBackdrop`）在真实引擎上通过；`flutter analyze` / `flutter test`（两个测试文件）也全过。artifact `ui-prototype-debug-apk` = **40.18 MB**（artifact id `17912635524`，过期 2027-01-09T12:35:20Z）；同批 `phase1-ci` run `51948139322` 亦 success。
+- **仍未验证（纪律线）**：真机 Impeller 帧率 / 功耗 / 发热 / 降级观感**全未实测**（APK 尚未装机）；`pickGlassQuality` 阈值为初值；本机无 Flutter/Dart，Dart 编译只发生在 CI；`subosito/flutter-action@v2` 的 `channel: stable` 未锁版本（实际解析版本见 CI "Toolchain versions" 步骤）。
 
 ### 9.5 PAT 权限边界（重要坑，已写入 ADR-0019 补记）
 - 新 fine-grained PAT：`GET /user` = `Dsdkwe`；可见 9 个仓库；`POST /user/repos` → **403**（无建仓权）；`PUT /repos/.../contents/...` → **403 `Resource not accessible by personal access token`**；`git push origin main` → **403 `Permission to Dsdkwe/Aggregation.git denied to Dsdkwe`**。
 - **`GET /repos/Dsdkwe/Aggregation` 返回的 `permissions{admin:true, push:true}` 是「用户对仓库」的权限，不能用来推断 token 是否可写**——本轮曾据此误判，已被实测推翻。
 - 结论：该 PAT 的 **Contents 只有读**；推送 workflow 文件还需 **Actions / Workflows: Read and write**。因明文已泄露，**建议吊销重签并一次补齐权限**。
-- 本地 git 状态：`1170e24`（原型 + CI）、`7b582ca`（文档）已本地提交；**`origin/main` 仍停在 `eb7b03b`**，两次 push 均 403。
+- **本地 git 状态（2026-12-26 第四轮更新）**：三次提交 `1170e24`（原型 + CI）、`7b582ca`（UI 文档）、`337c01b`（AI_CONTEXT 同步）**已全部推送成功**（`eb7b03b..337c01b main -> main`），`origin/main` 与本地一致；`origin/main` 的 `.github/workflows/` 已含 `flutter-prototype-ci.yml`（blob `0f7b1472`）。上一轮的 403 已由发起人侧解决，**不再需要凭据体检**。
+- **泄露面自查（发起人硬约束「别把 token 写进仓库」）**：树扫描 `grep -rIl -E 'ghp_…|github_pat_…|gho_…'`（排除 `.git`）= 0 命中；`git grep -Il` 扫 `HEAD` = 0 命中；`git log --all -S'github_pat_'` / `-S'ghp_'` 只命中 `7b582ca`、`53f6490`，逐条看上下文均为**脱敏占位叙述**（`github_pat_…`、`ghp_REDACTED`），**不是可用凭证**⇒ 无需改写历史。真实 token 仅存在 `~/.git-credentials`；CI 轮询/下载脚本均在 Python/shell 内读文件取 token，不落盘、不入命令行参数。
+- 仍有效的历史坑：`GET /repos/Dsdkwe/Aggregation` 的 `permissions{admin:true,push:true}` 不能推断 token 可写；明文已泄露的旧 PAT 建议吊销重签（未决议题，保留备查）。

@@ -228,8 +228,8 @@
 - **新 PAT 的权限边界（实测）**：
   - 可见仓库 9 个：`Aggregation`、`AliveAI`、`ZalithLauncher2`、`FCLDriverPlugin`、`NativeLibPlugin`、`aliceincradle_mosaicpatch`、`iqoo-temp-root`、`Manage`、`panvk-kbase-android-g925`。
   - **无建仓权限**：`POST /user/repos` → `403 Resource not accessible by personal access token`。⇒「新建独立 UI 仓库」路线不可用，Flutter 原型改落在本仓库已预留的 `launcher-ui/prototype/`。
-  - **无写入权限**：`PUT /repos/Dsdkwe/Aggregation/contents/...` → `403 Resource not accessible by personal access token`；`git push origin main` → `remote: Permission to Dsdkwe/Aggregation.git denied to Dsdkwe. (403)`。**注意**：`GET /repos/...` 返回的 `permissions.admin/push == true` 是**用户对仓库的权限**，不代表 token 的授权范围，不可据此判断可写。
-  - ⇒ 结论：该 token 目前只具备**读**能力（Contents: Read-only），需发起人在 GitHub 上补勾 **Contents: Read and write**（以及推送 workflow 时可能需要的 **Actions: Read and write**、**Workflows: Read and write**）。
+  - **无写入权限**（历史记录）：`PUT /repos/Dsdkwe/Aggregation/contents/...` → `403 Resource not accessible by personal access token`；`git push origin main` → `remote: Permission to Dsdkwe/Aggregation.git denied to Dsdkwe. (403)`。**注意**：`GET /repos/...` 返回的 `permissions.admin/push == true` 是**用户对仓库的权限**，不代表 token 的授权范围，不可据此判断可写。**【2026-12-26 第四轮更新】写权限已由发起人侧解决：`git push origin main` 成功（`eb7b03b..337c01b`），CI 随即运行并全绿；发起人明确指示「PAT 的事别再追，只要不把 token 写进仓库」——仓库与全历史已扫描确认**无任何可用凭证**（仅脱敏占位文本）。**
+  - ⇒ 当时的结论（**已过时**）：该 token 只具备**读**能力，需补勾 **Contents: Read and write**（推送 workflow 还需 **Actions / Workflows: Read and write**）。**第四轮实测：写权限现已可用，push 与 CI 均正常**；此项不再阻塞，仅留档。
 - **暴露面未消除**：该 fine-grained token 的明文已在会话上下文中出现过，**仍按已泄露处理**；建议直接吊销重签，并按上节「轮换步骤」第 2 条补齐权限与最短过期时间。
 
 ## ADR-0020：D-UI-01 裁决 —— 启动器 UI 技术栈改用 Flutter；Kotlin 保留为系统侧运行时桥（**Proposed / 待发起人书面签字** — 2026-12-26 会话明确表态，尚未书面签署）
@@ -257,14 +257,15 @@
   - Flutter 官方 fragment shaders：`.frag` 在 `pubspec.yaml` 的 `shaders:` 段声明，由 `flutter`/impellerc 编译进 asset；`ImageFilter.shader` **仅 Impeller 支持，Skia 下会 `throw UnsupportedError`**；ImageFilter 的 shader 有**两个引擎自动填的 uniform**——第一个 `sampler2D` = 输入图像、第一个 float（必须 `vec2`）= 图像宽高，**Dart 侧不得设置**；`IMPELLER_TARGET_OPENGLES` 下采样纹理需 y 翻转；不支持 UBO/SSBO/uint/bool，只支持 `sampler2D` 与两参数 `texture()`。
   - 上游源码核实（`engine/src/flutter/lib/ui/painting.dart`，已下载 `/root/uicheck/painting.dart`）：`static bool get isShaderFilterSupported => _impellerEnabled;`；`ImageFilter.shader(FragmentShader shader, {FilterQuality filterQuality = FilterQuality.none})`；`FragmentShader` 提供**按名取槽位** `getUniformVec2/getUniformFloat/getUniformVec4(...) → *Slot`（槽位有 `set(...)`），原型据此**按名设值而不按索引**。
   - api.flutter.dev 页脚显示查阅时 stable 为 **3.50.4（2026-12-21）**；`launcher-ui/README.md` 里「本机 Flutter 3.0.0 过旧」的记录随之更新（本机无 Flutter/Dart，工具链一律走 CI）。
-- **本轮产出（原型，`launcher-ui/prototype/`，提交 `1170e24` 本地已 commit，**尚未 push**）**：
+- **本轮产出（原型，`launcher-ui/prototype/`，提交 `1170e24`；**后续已随 `337c01b` 一同推送成功**，见下方「首次云端运行结果」）**：
   - 结构：`shaders/glass_refract.frag`（77 行，SD 圆角盒 SDF 折射 + 三通道色散 + 内缘高光，uniform 顺序严格满足引擎契约）；`lib/glass/{glass_quality,glass_engine,glass_widgets}.dart`；`lib/theme/{glass_tokens,app_theme}.dart`；`lib/state/ui_settings.dart`；`lib/pages/{main_page,settings_page,home_shell}.dart`；`lib/main.dart`；`test/{glass_quality_test,shell_smoke_test}.dart`；`pubspec.yaml` / `analysis_options.yaml` / `.gitignore`。
   - 覆盖的验证目标：横屏主界面（按附录 §2 锚点布局）、液态玻璃按钮与面板、玻璃底部导航、设置页面、主题切换（浅色/深色/跟随系统 + 4 主题色）、低端设备降级（四档 + 设备探测 `DeviceProbe` + 非 Impeller 自动回退提示）。
   - CI：新增 `.github/workflows/flutter-prototype-ci.yml`，两个 job —— `analyze-and-test`（`flutter analyze --no-fatal-infos` + `flutter test`）、`android-debug-apk`（`flutter create --platforms=android` 后 `flutter build apk --debug --target-platform android-arm64`，**唯一能真实经 impellerc 编译 `.frag` 的通道**）。
+- **`[已验证-CI]` 首次云端运行结果（2026-12-26，第四轮更新）**：`git push origin main` 已通（`eb7b03b..337c01b`）；`flutter-prototype-ci` run **`51948139328`**（head `337c01b`）= **`completed success`**，`analyze-and-test` 与 `android-debug-apk` 两 job **每一步骤 success**（pub get / analyze / test / JDK 17 / generate android scaffold / build debug APK arm64 / upload artifact）。⇒ **77 行 `.frag` 确实经 `impellerc` 编译成功**，shader 契约（首 `vec2 uImageSize` + 首 `sampler2D uBackdrop`）与 `flutter analyze`/`flutter test` 均在真实引擎上通过。artifact `ui-prototype-debug-apk` 40.18 MB（id `17912635524`，过期 2027-01-09）。故「首个 CI run 失败属预期内」这一预判**未发生**，已作废。
 - **未验证（不得宣称可用）**：
-  - 本机**无 Flutter/Dart 工具链**，全部 Dart 代码与 77 行 shader **从未在本地编译**，首个 CI run 失败属预期内；
-  - CI **尚未运行**（提交未 push：token 无写权限，见 ADR-0019 补记）；
-  - 真机 Impeller 下的折射/模糊/动画**帧率、功耗、发热**全部**未实测**；降级档位的实际观感**未实测**；`pickGlassQuality` 的核数/内存阈值**为初值，待真机实测调整**。
+  - 本机**无 Flutter/Dart 工具链**，Dart 代码编译**只发生在 CI**，本地从未编译；
+  - 真机 Impeller 下的折射/模糊/动画**帧率、功耗、发热**全部**未实测**（APK 尚未装机）；降级档位的实际观感**未实测**；`pickGlassQuality` 的核数/内存阈值**为初值，待真机实测调整**；
+  - `subosito/flutter-action@v2` 的 `channel: stable` **未锁版本**（实际解析版本见 CI "Toolchain versions" 日志，待发起人决定是否写死 `flutter-version`）。
 - **后果**：
   - ADR-0017 的「fork ZL2 作 UI 基座」被取代，`Dsdkwe/ZalithLauncher2` 降级为**参考实现**；其 **GPL-3.0** 代码**不可**直接搬进 Flutter 工程（只能参考重写；若确要复用 Kotlin 侧代码，仍需逐文件登记来源 commit 并遵守 Section 7）。
   - 新开工作项（待发起人确认）：Flutter 侧 `ControlApi` 契约、Kotlin 侧宿主插件（`FlutterActivity`/`FlutterEngine` 复用、`:game` 进程与 CHANNEL 边界）、Flutter 工具链版本锁定（写死 `flutter-version` 而非 `channel: stable`）、真机性能基线测量方案。

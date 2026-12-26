@@ -43,4 +43,6 @@
 验证通道：`.github/workflows/flutter-prototype-ci.yml`（`flutter analyze` + `flutter test` + `flutter build apk --debug --target-platform android-arm64`）。
 经 `flutter create` 生成的 `android/` **不入库**（在 CI 运行器内生成）。
 
-**尚未验证**：本机无 Flutter/Dart，Dart 代码与 `.frag` 从未本地编译；CI 尚未跑过；真机 Impeller 下的帧率/功耗/发热与降级观感全部未实测。
+**CI 首次结果（2026-12-26，`flutter-prototype-ci` run `51948139328`，commit `337c01b`）= 两个 job 全 `success`**：`analyze-and-test`（`flutter pub get` / `flutter analyze` / `flutter test` 全过）与 `android-debug-apk`（`flutter create` 生成 android 脚手架 → **`impellerc` 编译 `.frag` 成功** → debug APK 产出，artifact `ui-prototype-debug-apk` 40.18 MB，arm64）。
+
+**仍未验证**：本机（Android + proot Ubuntu）无 Flutter/Dart，**Dart 代码从未本地编译**（编译只在 CI 上发生）；**真机 Impeller 下的帧率 / 功耗 / 发热与降级观感全部未实测**（APK 已在下载，尚未装机）。
