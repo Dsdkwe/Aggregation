@@ -91,7 +91,8 @@ bash tests/run_phase1_tests.sh
 ## 第二轮 PoC：设置来源原型 + UI 需求 v1.1（2026-12-26）
 - `[已验证-本机]` 文档：`docs/requirements/UI_REQUIREMENTS_ADDENDUM.md` 升 **v1.1**（12 条追加需求；§8 Flutter 条款标注 D-UI-01 待裁决）；`AI_CONTEXT/DECISIONS.md` 新增 **ADR-0018**（设置来源 + 三项参数各自合并规则）、**ADR-0019**（PAT 泄露事件与轮换步骤），ADR-0017 改为 **Proposed / 待发起人复核签字**（复核稿内签字栏**留空未代签**）；`AI_CONTEXT/PROJECT_KNOWLEDGE_BASE.md` 新增第 8 节。
 - `[已验证-上游源码 + CI]` fork `Dsdkwe/ZalithLauncher2` 新建分支 **`poc/setting-origin`**，commit `39ec262b0eb6bcdc8b552eb38c97462f488c9be0`（5 文件：`InstanceArgMerger.kt`、`InstanceArgMergerTest.kt`、`Version.kt`、`GameSettings.kt`、`.github/workflows/poc-unit-test.yml`）；**`main` 未动**（仍为 `1df16e02`）。
-- `[仅静态检查]` 单测**未在本机运行**（本机无 Android SDK，无法本地 gradle）；由 fork CI 跑（run `51943386995` Build CI、`51943387001` POC Unit Test，摘要时仍 `in_progress`）。代码为纯函数 + 语义等价重构，**未改任何调用点**。
+- `[已验证-CI]` fork CI 结论（2026-12-26）：POC Unit Test run `51944058350`（commit `732aaf02`）= **completed success**（`BUILD SUCCESSFUL in 3m 35s`，12 个用例全过）；Build CI run `51944058343` = **completed success**。首轮 `51943387001` failure 仅是断言写法错误（`join()` 给整个含空格 token 加引号），已在 `732aaf02` 修正；首轮 Build CI `51943386995` 亦 success。
+- `[仅静态检查]` 单测**未在本机跑**（本机无 Android SDK）；代码为纯函数 + 语义等价重构，**未改任何调用点**（行为零变化）。
 - `[未验证]` 真机行为、三元下拉 UI、`mode` 字段持久化（需改 `VersionConfig` + Parcelable）均**未开始**。
 - `[安全]` PAT 曾以明文写入 `/root` 下 9 个脚本与 curl 命令行 → 已脉络脱敏为 `ghp_REDACTED`、下载改 `-H @header`；token **视为已泄露**，待发起人手动 Revoke + 重签 fine-grained PAT。
 - **待发起人**：① 裁决 **D-UI-01**（Kotlin+Compose / Flutter 二选一）；② ADR-0017 签字；③ PAT 吊销重签。

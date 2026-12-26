@@ -201,6 +201,8 @@
   - 代码已提交到 fork 分支 `poc/setting-origin`，commit `39ec262b0eb6bcdc8b552eb38c97462f488c9be0`（`main` 未动，仍在 `1df16e02…`）。
   - 新增 12 个 JUnit 用例（`InstanceArgMergerTest.kt`），覆盖：旧配置空值/非空迁移、FOLLOW_GLOBAL 忽略实例、OVERRIDE 空值回退、APPEND 同键实例胜并出 warning、字面去重、`-XX:+/-` 同键归一、引号值分词回写、`key()` 归一化。
   - CI 结果见 `AI_CONTEXT/CURRENT_PROGRESS.md`；**本机无 Android SDK，单测未经本机执行**。
+  - **fork CI 实测结论（2026-12-26）**：POC Unit Test run `51944058350`（commit `732aaf02`）= `completed success`（`BUILD SUCCESSFUL in 3m 35s`，12 个 JUnit 用例全过）；Build CI run `51944058343` = `completed success`（PoC 分支全量 assembleDebug 通过）。首轮 run `51943387001` 为 failure，原因**仅为测试自身断言写错**（`join()` 对整个含空格的 token 加引号，实际产物是 `"-Dmsg=hello world"`），已在 `732aaf02` 修正；首轮 Build CI `51943386995` 也为 success。
+  - **真机行为：仍未验证**（不得宣称可用）。
 
 ## ADR-0019：凭据（PAT）泄露事件与处置（记录，2026-12-26）
 - **事实**：一个 GitHub PAT（`ghp_…`，作用域覆盖 `Dsdkwe/Aggregation`、`Dsdkwe/ZalithLauncher2`）被以**明文**写入 `/root/dl2.sh`、`dl3.sh`、`dl4.sh`、`dl5.sh`、`dl9.sh`、`dl10.sh`、`dl11.sh`、`resume_apk.sh`、`clean-github-token.sh` 共 9 个 shell 脚本，并且以 `curl -H "Authorization: Bearer <token>"` 的形式出现在**正在运行的进程命令行**（`pgrep -a` 可读）。

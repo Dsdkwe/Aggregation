@@ -164,3 +164,5 @@
 - commit `39ec262b0eb6bcdc8b552eb38c97462f488c9be0`（基于 `main` `1df16e02`）。
 - 新增 `InstanceArgMerger.kt`（ArgMergeMode FOLLOW_GLOBAL / OVERRIDE / APPEND，key 归一化，tokenize/join 支持引号）、`InstanceArgMergerTest.kt`（12 个 JUnit 用例）、`.github/workflows/poc-unit-test.yml`；`Version.kt` 增 `resolveJavaRuntime/resolveJvmArgs/resolveGameArgs` 等（语义与原 getter 逐项等价）；`GameSettings.kt` 增 `gameArgs`。
 - **行为变化：无**（未改调用点）；**真机验证：无**；单测结论以 CI run 为准。
+- **CI 结论（2026-12-26）**：commit `732aaf02`（修正测试断言）→ POC Unit Test run `51944058350` `completed success`（12/12），Build CI run `51944058343` `completed success`；首轮 run `51943387001` failure 是测试断言写错（`join()` 对整个含空格 token 加引号），非实现缺陷。
+- `[未验证]` 真机行为仍未验证。
