@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "pluginId": "builtin.community.zalith.nlp.zstd-jni-dhcompat",
+  "displayName": "DH zstd-jni 社区兼容预装包 (1.5.7-6-dhcompat)",
+  "preinstallPolicy": "INTERNAL_NATIVE_BUNDLE",
+  "requireRoot": false,
+  "installExternalApk": false,
+  "source": {
+    "repository": "ZalithLauncher/NativeLibPlugin",
+    "branch": "plugin/zstd-jni-dhcompat",
+    "commit": "0a3af836ef704f0e2275d0b1c167375dcd178e6a",
+    "commitAuthor": "movte",
+    "commitDateUtc": "2026-03-29T05:53:39Z",
+    "githubCommitSignatureVerified": true,
+    "aarRepoPath": "app/libs/zstd-jni-release.aar",
+    "pinnedDownloadUrl": "https://raw.githubusercontent.com/ZalithLauncher/NativeLibPlugin/0a3af836ef704f0e2275d0b1c167375dcd178e6a/app/libs/zstd-jni-release.aar",
+    "aarFileName": "zstd-jni-release.aar",
+    "aarSizeBytes": 1076240,
+    "aarSha256": "b08dab9ddfc522bad765bf99266ccd2e1b4c9492599af78c795c316a11b7051d",
+    "licenseNote": "zstd is offered under BSD-2-Clause or GPLv2 at user's option; this project selects BSD-2-Clause. Preserve zstd-jni-bsd2-license.txt from the AAR."
+  },
+  "packVersion": "1.5.7-6-dhcompat-c0a3af83",
+  "abi": "arm64-v8a",
+  "payload": {
+    "aarEntry": "jni/arm64-v8a/libzstd-jni-1.5.7-6-dhcompat.so",
+    "targetRelativePath": "lib/arm64-v8a/libzstd-jni-1.5.7-6-dhcompat.so",
+    "soSizeBytes": 603112,
+    "soSha256": "142005e9b26e0797eb7d3ab64503803522939726d5c964cc1f77fc7665e3c79f",
+    "expectedPageAlignment": "16KB_COMPATIBLE",
+    "forbiddenDtNeeded": [
+      "libpthread.so.0",
+      "libc.so.6",
+      "libm.so.6",
+      "libdl.so.2",
+      "librt.so.1",
+      "ld-linux-aarch64.so.1"
+    ],
+    "expectedPublicDtNeeded": ["libm.so", "libdl.so", "libc.so"],
+    "jniExportPrefixesVerifiedUpstream": [
+      "Java_dhcomgithubluben_zstd_",
+      "Java_com_github_luben_zstd_"
+    ]
+  },
+  "licenseEntry": {
+    "aarEntry": "assets/licenses/zstd-jni-bsd2-license.txt",
+    "targetRelativePath": "licenses/zstd-jni-bsd2-license.txt"
+  },
+  "runtimeContract": {
+    "jvmProperty": "ZstdNativePath",
+    "vmArgTemplate": "-DZstdNativePath={soAbsolutePath}",
+    "appendNativeLibraryDirToPath": true,
+    "doNotSetGlobalOsNameAndroid": true,
+    "doNotModifyOriginalDhJar": true
+  },
+  "sqliteCoverageNote": "This community payload covers zstd-jni only. SQLite support MUST be checked per DH JAR: newer DH NativeRelocator bundles dh_sqlite/native/Linux-Android/aarch64/libsqlitejdbc.so; older DH without it requires fallback (see docs/jvm/MOD_NATIVE_AND_DH_COMPATIBILITY.md section 4.2). Never claim zstd preinstall alone fixes every old DH build."
+}

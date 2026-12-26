@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "generatedAtUtc": "2026-12-26T09:11:10.378175+00:00",
+  "durationMs": 7615,
+  "git": {
+    "commit": "29a3ded8f4e5b0fdd9308ffe576f1d93e4eb1bba",
+    "workingTreeDirty": true
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "python": "3.11.1",
+    "javac": "javac 20",
+    "javaRuntime": "openjdk version \"20\" 2023-03-21",
+    "openssl": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)",
+    "note": "Sandbox lacks Android SDK, NDK, adb and Android GPU/JRE runtime. Android APK build and device spikes are NOT claimed here."
+  },
+  "externalInputs": {
+    "turnipSoPath": "/root/.codebuddy/artifact/2f8a7d30-9c21-4f0b-1da7-30f3e0779000/upstream-src/fcl/FCL/src/main/jniLibs/arm64-v8a/libvulkan_freedreno.so",
+    "turnipSoSha256": "b2e90b5ad46eaf4e216e474fa40a23b8500cf4a52897c41463c0bb1006de76b9",
+    "turnipSoAvailable": true,
+    "javaBin": "/root/.sdkman/candidates/java/current/bin/java"
+  },
+  "observedArtifacts": {
+    "turnipAlignment": "4KB_ONLY",
+    "turnipAbi": "arm64-v8a",
+    "turnipDtNeeded": [
+      "libcutils.so",
+      "libhardware.so",
+      "liblog.so",
+      "libnativewindow.so",
+      "libsync.so",
+      "libm.so",
+      "libz.so",
+      "libdl.so",
+      "libc.so"
+    ],
+    "turnipVendorDeps": [
+      "libcutils.so",
+      "libhardware.so"
+    ],
+    "jdkMajor": 20,
+    "jdkGcSupport": {
+      "G1": true,
+      "PARALLEL": true,
+      "ZGC": true,
+      "ZGC_GENERATIONAL": false
+    }
+  },
+  "totals": {
+    "javaTestCases": 13,
+    "javaAssertions": 58,
+    "pythonTestsRun": 54,
+    "allSuitesPassed": true,
+    "suiteCount": 7
+  },
+  "suites": [
+    {
+      "id": "T-06",
+      "name": "安全区域圆角几何与输入逆变换（Java）",
+      "kind": "javac + standalone Java test",
+      "returncode": 0,
+      "passed": true,
+      "metrics": {
+        "cases": 13,
+        "assertions": 58,
+        "passed": true
+      }
+    },
+    {
+      "id": "T-07",
+      "name": "JVM GC 二进制能力探针（真实 JDK + mock 反例）",
+      "kind": "python unittest",
+      "returncode": 0,
+      "passed": true,
+      "metrics": {
+        "label": "JVM GC binary capability probe",
+        "testsRun": 12,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationMs": 427.97,
+        "failedTests": []
+      },
+      "stderrTail": "test_zgc_supported_on_jdk20 (test_jvm_gc_probe.RealJvmOnSandboxTests.test_zgc_supported_on_jdk20) ... ok\n\n----------------------------------------------------------------------\nRan 12 tests in 0.428s\n\nOK"
+    },
+    {
+      "id": "T-08",
+      "name": "ELF ABI / 16KB PT_LOAD 对齐 / DT_NEEDED 检查（合成 + 真实 Turnip）",
+      "kind": "python unittest",
+      "returncode": 0,
+      "passed": true,
+      "metrics": {
+        "label": "ELF ABI / 16KB alignment / DT_NEEDED check",
+        "testsRun": 12,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationMs": 11.2,
+        "failedTests": []
+      },
+      "stderrTail": "test_real_fcl_turnip_binary (test_elf_inspector.RealTurnipSampleTests.test_real_fcl_turnip_binary) ... ok\n\n----------------------------------------------------------------------\nRan 12 tests in 0.011s\n\nOK"
+    },
+    {
+      "id": "T-09",
+      "name": "HTTP Range 续传 / 镜像哈希锁定 / 待修复与阻断状态机",
+      "kind": "python unittest",
+      "returncode": 0,
+      "passed": true,
+      "metrics": {
+        "label": "HTTP Range resume / hash lock / pending-repair audit",
+        "testsRun": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationMs": 5054.9,
+        "failedTests": []
+      },
+      "stderrTail": "test_zip_slip_and_absolute_path_and_symlink_rejected (test_range_download.RangeDownloadTests.test_zip_slip_and_absolute_path_and_symlink_rejected) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 5.055s\n\nOK"
+    },
+    {
+      "id": "T-10",
+      "name": "插件 Manifest / OpenSSL 3 Ed25519 / 权限门控 / TOCTOU 与回滚",
+      "kind": "python unittest",
+      "returncode": 0,
+      "passed": true,
+      "metrics": {
+        "label": "Plugin Manifest / Ed25519 / permission gate / rollback",
+        "testsRun": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationMs": 417.93,
+        "failedTests": []
+      },
+      "stderrTail": "test_trust_list_rollback_rejected (test_plugin_manifest.Ed25519PluginTests.test_trust_list_rollback_rejected) ... ok\n\n----------------------------------------------------------------------\nRan 11 tests in 0.418s\n\nOK"
+    },
+    {
+      "id": "T-10P",
+      "name": "社区插件内部原生预装准备器 / Operit 探针脚本（无 Root 默认不弹 su）",
+      "kind": "python unittest",
+      "returncode": 0,
+      "passed": true,
+      "metrics": {
+        "label": "Community plugin internal preinstall bundle & Operit probe script",
+        "testsRun": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "durationMs": 111.49,
+        "failedTests": []
+      },
+      "stderrTail": "test_zip_slip_entry_rejected_even_if_unrelated (test_preinstall_bundle.PreinstallBundleTests.test_zip_slip_entry_rejected_even_if_unrelated) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 0.111s\n\nOK"
+    },
+    {
+      "id": "T-05-GATE",
+      "name": "文档与模块职责 README 完整性 / 专有协议零混入检查",
+      "kind": "filesystem audit",
+      "returncode": 0,
+      "passed": true,
+      "metrics": {
+        "requiredDocsChecked": 30,
+        "moduleReadmesChecked": 10,
+        "missingDocs": [],
+        "missingReadmes": [],
+        "bannedFilesFound": []
+      }
+    }
+  ],
+  "scopeDisclaimer": "Pure JVM/Python prototype verification on this Linux x86_64 sandbox only. Not verified here: Android APK build, :game process lifecycle on Android, Bionic JRE 8/17/21/25 & ZGC, custom Turnip runtime loading via linker namespace, live rounded-screen F3 visibility, and mod compatibility matrix. Those remain [pending on-device] under T-12..T-17."
+}

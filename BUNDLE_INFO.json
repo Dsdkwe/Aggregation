@@ -1,0 +1,19 @@
+{
+  "bundleName": "MinecraftLauncher-phase1-20261226",
+  "createdAtLocal": "2026-12-26T17:11:10.625420+08:00",
+  "gitBaseCommit": "29a3ded8f4e5b0fdd9308ffe576f1d93e4eb1bba",
+  "verifiedBaseline": {
+    "javaCases": 13,
+    "javaAssertions": 58,
+    "pythonTests": 54,
+    "suites": 7,
+    "exitCode": 0
+  },
+  "scopeNoteZh": "当前为第一阶段完整工程快照：架构/需求/风险/任务文档、模块契约、验证原型 PoC、社区 DH 插件预装准备器与 Operit 本机脚本。尚非可直接安装游玩的完整启动器 APK。",
+  "ownerUpdatesApplied": [
+    "无电脑（iQOO KSU + Operit 本机测试）",
+    "联想平板确认无 Root",
+    "DH 预装社区 zstd-jni-dhcompat 原生负载",
+    "minSdk 30 / arm64-v8a / GPL-3.0-only"
+  ]
+}

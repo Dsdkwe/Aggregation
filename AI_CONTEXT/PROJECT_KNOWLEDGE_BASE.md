@@ -1,0 +1,125 @@
+# 项目知识库（PROJECT_KNOWLEDGE_BASE）
+
+更新时间：2026-12-26。本文记录**已经核查的事实**与明确的假设边界。详细对比与链接见 `docs/architecture/02_OPEN_SOURCE_SURVEY.md`。
+
+## 1. 本机开发环境事实 `[已验证-本机]`
+
+- OS：Ubuntu 22.04 x86_64 沙箱；无 Android 真机连接，`adb` 未安装，`ANDROID_HOME` 未设置，`sdkmanager` 未安装。
+- JDK：`Zulu20.28+85-CA (build 20+36)`（OpenJDK 20）；`javac` 可用。
+- Gradle：`9.8.2`（内嵌 Kotlin DSL 2.4.10）；系统无独立 `kotlinc`。
+- Flutter：**3.0.0 stable（2022-05-09）**，Dart **2.17.0** —— 过旧，正式开发 Flutter UI 前必须升级到当前稳定版（升级属于第二阶段准备任务，本阶段未执行全局升级以免影响环境）。
+- Native 工具：CMake、Ninja、Clang、GCC 可用；无 Android NDK。
+- OpenSSL：`OpenSSL 3.0.13`，可用 CLI 执行 Ed25519 密钥生成与签名验签（本阶段插件 PoC 已使用）。
+- GitHub REST API：未认证共享额度在本环境返回 403（core rate limit 耗尽）；`git clone --filter=blob:none`、codeload tarball、`raw.githubusercontent.com` 可正常获取源码。
+
+## 2. 上游开源项目核查基线（源码快照）
+
+以下 commit 均在本地通过浅克隆/codeload 实际获取源码或 LICENSE 核对：
+
+| 项目 | 仓库 | 核查 commit / 日期 | 许可证（实测 LICENSE 文件） |
+| --- | --- | --- | --- |
+| Amethyst-Android | `AngelAuraMC/Amethyst-Android` | `9423d6054115767b56de7ed0b83ed18fc1eba3c2` (2026-11-23) | **LGPL-3.0** |
+| PojavLauncher | `PojavLauncherTeam/PojavLauncher` | `b12ad048157b3aa255d078c235dd4571e1900309` (2025-09-23) | **LGPL-3.0**（该最终快照 LICENSE 为 LGPL-3.0；历史 v3_openjdk 旧 commit 曾为 GPL-3.0） |
+| FoldCraftLauncher (FCL) | `FCL-Team/FoldCraftLauncher` | `b39b64cbad0b07b91aad204378d80b35c1014edc` (2026-12-26) | **GPL-3.0**（核心含 HMCL 衍生代码） |
+| ZalithLauncher 2 (ZL2) | `ZalithLauncher/ZalithLauncher2` | `be191e5d7c318ce0d8bb99ece44e6d91d7dadd79` (2026-12-24) | **GPL-3.0 + 第 7 条附加条款**；专有用户协议/隐私政策不在许可内 |
+| libadrenotools | `bylaws/libadrenotools` | `8fae8ce254dfc1344527e05301e43f37dea2df80` (2024-09-10) | **BSD-2-Clause**（`linkernsbypass` 子模块单独核对） |
+| MobileGlues | `MobileGL-Dev/MobileGlues` | `e341beb88fea57e9e4153d36efa0ba1333f77dc0` (2026-12-05) | **LGPL-2.1** |
+| AndroidLiquidGlass (Backdrop) | `Kyant0/AndroidLiquidGlass` | `28df770f7a7b4e5aec58b3a27e4e242c72739625` (2026-12-12) | **Apache-2.0** |
+| VerifiedPluginLoad (VPL) | `ZalithLauncher/VerifiedPluginLoad` | `9bda9d9c773dfb90526a5e1d808d1e2a494dd15b` (main, 2026-12-26) | **LGPL-3.0** |
+| FCL Android-OpenJDK-Build | `FCL-Team/Android-OpenJDK-Build` | 主分支 `29893fa22535fe3cdc601d562d54800c6f9ca76f`；分支 `Build_JRE_17/21/25` | 脚本仓库（逐文件核对） |
+
+**关于 Pojav 停更/归档**：Git 记录最后提交为 2025-09-23；多个社区与仓库索引页面报告原仓库于当日归档并指向 Amethyst-Android 后继，FCL 官方文档亦声明其后端基于 **Amethyst-Android**。因 GitHub REST 返回 403，本次未直接读取 API `archived` 布尔字段，标记为“高置信上游状态、非 API 字段直读”。
+
+## 3. 运行时与进程模型事实
+
+1. **Amethyst / Pojav（`[已验证-上游源码]`）**：
+   - Manifest 进程：`:launcher`（默认/显式）、`:game`（`MainActivity` 游戏界面）、`:gui_installer`（`JavaGUILauncherActivity` 安装器 GUI）。
+   - JVM 启动：Java 侧 `JREUtils.initJavaRuntime` 先 `dlopen` `libjli.so`、`libjvm.so`、`libjava.so` 等；native `app_pojavlauncher/src/main/jni/jre_launcher.c` 通过 `dlopen("libjli.so")` + `dlsym("JLI_Launch")` 在**当前进程内**启动 HotSpot，并重置大量信号处理器（对 `SIGSEGV` 临时设 `SIG_IGN` 以绕过 Android 警告），用 `abort_waiter_thread` 监控 `SIGABRT` 后调用 `nominal_exit`。
+   - 限制：HotSpot + LWJGL/GLFW native 状态在同一 OS 进程内**不能可靠地 `DestroyJavaVM` 后再次重启同一进程**。因此一个游戏进程实例退出后应废弃该进程，下次启动用干净进程；不能指望在存活进程里反复重开 JVM。
+2. **FCL（`[已验证-上游源码]`）**：
+   - Manifest 进程：游戏 `JVMActivity` 在 **`:jvm`**（独立进程），崩溃页 `JVMCrashActivity` 在 **`:crash`**。
+   - `JVMActivity` 使用 `TextureView`（非 `SurfaceView`）+ SDL (`org.libsdl.app.SDLActivity`) + DrawerLayout 游戏内菜单；支持 `FORCE_RESOLUTION` letterbox（按比例改 `TextureView` 尺寸并居中），且**输入换算坐标与布局父容器实测尺寸同源**。
+   - `GameService` 与游戏同进程（在 `JVMActivity.onCreate` 中启动），`START_NOT_STICKY`，API 34+ 使用 `FOREGROUND_SERVICE_TYPE_SPECIAL_USE`。源码注释明确说明其用途是提升进程优先级、避免切后台后被当缓存进程优先回收，**并不保证永久不被杀**。
+   - 游戏启动核心 `FCLGameLauncher` 继承 `com.tungsten.fclcore.launch.DefaultLauncher`（HMCL 血统）。`DefaultLauncher` 中强制默认 `UseG1GC` 的代码已被注释掉——FCL 不盲目覆盖所有 GC 参数。
+3. **ZL2（`[已验证-上游源码]`）**：
+   - Manifest 进程包括 `:game`（游戏/游戏相关 Service）、`:filemanager`、`:jvm`（安装器等 JVM 任务）；`foregroundServiceType="specialUse"`。
+   - `GameJVMRunner.kt` 中 `:jvm` 用于跑 ModLoader 安装器等任务，通过前台服务 `JvmService` 执行、本地 `JVMSocketServer` 回传退出码，失败按 **JRE 8 → 17 → 21** 顺序重试；并把 `:jvm` 和 `:game` 视为互斥进程，等待退出超时后强杀。这是安装器 JVM 复用的实现，**不是游戏进程本身在 `:jvm` 的设计证据**。
+   - ZL2 有 `PetLib`（`com.movtery.petlib`）：基于 glTF/GLB、骨骼与蒙皮的 3D 角色宠物库（经典/ slim 玩家模型），**不是 Bongo Cat 键盘猫**。Bongo Cat 仍须自行设计 2D/序列帧或 Spine/Live2D（注意 Live2D 商用授权）叠加层。
+   - ZL2 自定义指针：`LWJGL/patches/.../CursorRegistry.java` 管理 GLFW shape 映射；SDL 层 `SDLActivity.createCustomCursor(int[] colors, w, h, hotSpotX, hotSpotY)` 与 `PointerIcon.create(bitmap, hotspot)` / `setPointerIcon` 支持静态位图自定义指针。Android `PointerIcon` 本质是静态 Bitmap，GIF/动态指针需要定时换帧或自绘软件光标。
+
+## 4. JVM 与 GC 事实
+
+1. **Java 版本要求 `[已验证-官方文档]`**：
+   - Mojang 官方 `version_manifest_v2.json`（2026-12-26 实时查询）：最新正式版为 **26.4.1**（发布于 2026-12-17），其版本 JSON `javaVersion = {"component":"java-runtime-epsilon","majorVersion":25}`，LWJGL 为 **`3.4.3-mojang-2.15.0`**。
+   - 因此必须支持 **JRE 8（老 Forge 1.7.10/1.12.2 生态）/ JRE 17（MC 1.18–1.20.4）/ JRE 21（MC 1.20.5+ 与部分老新版本）/ JRE 25（26.4+ 等新版本）**。Minecraft 具体版本所需 Java 一律以该版本官方版本 JSON 的 `javaVersion.majorVersion` 为准，不写死经验表。
+2. **Android OpenJDK 构建现状 `[已验证-上游源码]`**：
+   - FCL `Android-OpenJDK-Build` 支持分支：`Build_JRE_8`、`11`、`17`、`21`、`25`；README 表显示 JRE 25 提供 `aarch64` 与 `x86_64`，不提供 `arm`/`x86`。
+   - JDK 17/21 构建固定 `NDK_VERSION=r21`、`API=21`、`JVM_VARIANTS=server`、`JVM_PLATFORM=linux`（在构建系统看来 target 是 linux，靠 `patches/jdk*android.diff` 打 Android/Bionic 补丁）；配置 `--enable-headless-only=yes`、`--with-jvm-features=-dtrace,-zero,-vm-structs,-epsilongc`。
+   - JDK 21 另有补丁修复 `InitializeNode::coalesce_subword_stores` 在旧 clang 下 `-O3` 误编译（`jdk21u_memnode_o1.diff`）与 `-static-libgcc` 问题——证明该移植链有特定编译器版本敏感性，不可随意换 NDK。
+   - JDK 25 分支 `set_devkit_path.sh` 使用 **NDK r28**（NDK r28+ 默认 16KB ELF 对齐），并加 `-D__ANDROID__=1 -Wno-int-conversion -Wno-error=implicit-function-declaration`。
+   - 补丁中包含 `src/hotspot/os/linux/os_linux.cpp` 修改，但未发现专门启用/移植 ZGC 的 `gc/z` 补丁。**构建参数未显式 `-zgc` 不等于 ZGC 在 Bionic 可运行**（ZGC 依赖多映射/地址空间着色、特定虚拟内存与信号/mmap 行为，且 Android/Bionic 页大小与 SELinux 限制不同）。状态：**Android ZGC 支持未证实，必须用目标 JRE 二进制探针实测**。
+3. **ZGC 版本规则 `[已验证-官方文档]`**：
+   - ZGC 正式版自 JDK 15；JDK 21 引入分代 ZGC（JEP 439），开启为 `-XX:+UseZGC -XX:+ZGenerational`（不加分代参数仍是非分代）；JDK 23 分代成为默认（JEP 474）；JDK 24 移除非分代模式（JEP 490）。
+   - 本机 JDK 20 实测：`java -XX:+UseZGC -Xlog:gc:stdout -version` 返回 0 且输出 `Using The Z Garbage Collector`；`-XX:+ZGenerational` 报 `Unrecognized VM option 'ZGenerational'`（退出码 1）；G1 日志为 `Using G1`，Parallel 日志为 `Using Parallel`。
+   - 结论：GC 能力检查必须**实际启动候选参数并同时校验退出码与 `-Xlog:gc` 日志中的收集器名称**，不能只看 JDK 版本号或参数名是否被接受（部分参数可能被忽略或延后到分配时才报错）。
+
+## 5. 图形、Vulkan 与驱动事实
+
+1. **Minecraft 官方 Vulkan 后端 `[已验证-官方文档]`**：
+   - `Minecraft Java Edition 26.2`（2026-06-16 正式版）官方加入**实验性 Vulkan 渲染后端**，设置项 `Graphics API` 有三个值：`Default`、`Prefer Vulkan (Experimental)`、`Prefer OpenGL`。Default 当时等同 Prefer OpenGL；Prefer Vulkan 会尝试 Vulkan 并在不支持/启动失败时回退 OpenGL；Prefer OpenGL **不接触 Vulkan**。
+   - 官方公布当时要求：Vulkan 1.2 + `dynamic rendering` + `push descriptors`（并说明要求可能变化），F3 `system_specs` 可查看当前 `backend_name`（`Vulkan` 或 `OpenGL`）。官方明确标注“实验性，可能更慢或不稳定”。
+   - FCL 源码映射：`options.txt` 键为 **`preferredGraphicsBackend`**，FCL 选项值为 `"default"` / `"opengl"` / `"vulkan"`（`LauncherHelper.kt` 写入 `gameOption.set("preferredGraphicsBackend", ...)`）。
+2. **FCL 原生 Vulkan 能力检查 `[已验证-上游源码]`**：
+   - `VulkanDependency.kt` `MIN_MC_VERSION = "26.2"`，按版本区间声明依赖（说明依赖会随 MC 版本变化）：26.2 起要求 `VK_KHR_synchronization2`、`VK_EXT_vertex_attribute_divisor`、`VK_KHR_swapchain`、features `multiDrawIndirect`、`samplerAnisotropy`、`shaderDrawParameters`、`timelineSemaphore`、`hostQueryReset`、`synchronization2`、`vertexAttributeInstanceRateDivisor` 等；26.2（至 <26.3）额外要求 `VK_KHR_dynamic_rendering`、`VK_KHR_push_descriptor` 与 `fillModeNonSolid`（26.3 起部分依赖调整）。
+   - 同时说明两点：①官方 26.2 发布页写的最低要求与 FCL 实际检测项并不完全相同（FCL 是按实际运行 profile 加了更细检测项）；②FCL 对缺失 `EXT_vertex_attribute_divisor` 但有 `KHR` 的设备用 `vkshim` 合成扩展，对缺 `fillModeNonSolid` 的设备降级模拟为实心（仅系统驱动 shim 路径），并记录 `usedCustomDriver` 判断实际加载是否成功。
+3. **Zink 要求（Mesa 官方文档 `docs.mesa3d.org/drivers/zink.html`）`[已验证-官方文档]`**：
+   - Zink 是 Mesa Gallium 驱动，把 OpenGL 调用转成 Vulkan 调用，**不等于 VulkanMod，也不等于游戏原生 Vulkan 后端**。
+   - 即便 Zink 最低 GL 2.1 也有大量必需 Vulkan 扩展/Features（如 `VK_EXT_provoking_vertex` 含 line rasterization 子特性、`VK_EXT_custom_border_color` + `customBorderColorWithoutFormat`、`fillModeNonSolid`、timeline semaphore、dynamic rendering 等）；GL 3.2/4.x 继续叠加 geometry/tessellation shader、`transform_feedback` 等要求。因此**只看 `Vulkan 1.x` 版本号判断 Zink 可用是完全错误的**，应结合 Mesa `VP_ZINK_requirements.json` 与实测 GL 上下文创建结果。
+4. **驱动加载与 linker namespace `[已验证-上游源码]`**：
+   - libadrenotools 官方 `driver.h` 说明：
+     - 支持 Android 9+、arm64；`useLegacyPackaging = true`（即 `.so` 解压到 `nativeLibraryDir`）是其 hook 目录机制要求；
+     - `customDriverDir` **不能在 `/sdcard` 或外部存储**，必须在 `/data/user/0/<pkg>/files/...` 等内部私有路径；
+     - API < 29 无 `memfd` 时需 `tmpLibDir`；
+     - `adrenotools_set_turbo` 官方注释明确写 *thermal constraints will still be applied*。
+   - FCL 自研 `driver/hook.c`（`linkerhook`）+ `androidnsbypass`：hook `android_dlopen_ext`，匹配文件名含 `"vulkan."` 时创建隔离 namespace `"custom-driver-NS"`（`ANDROID_NAMESPACE_TYPE_SHARED_ISOLATED`），其搜索路径用环境变量 `DRIVER_PATH`、父/链接 namespace 用 Vulkan loader 的 `extinfo->library_namespace`，再按 `DRIVER_LIB`（默认 `libvulkan_freedreno.so`）加载驱动；导出 `fcl_linkerhook_driver_state()`（0 未尝试 / 1 成功 / 2 失败）供检测器确认真实加载状态。
+   - **FCL 预置 `libvulkan_freedreno.so` 本机静态实测结果 `[已验证-本机]`**（`tests/phase1/elf_check/` 复核）：
+     - `ELFCLASS64`、`EM_AARCH64`、大小约 10MB；
+     - 所有 `PT_LOAD` 的 `p_align = 0x1000`（4096 对齐），**不满足纯 16KB 页大小要求**；
+     - `DT_NEEDED` 为 `libcutils.so`、`libhardware.so`、`liblog.so`、`libnativewindow.so`、`libsync.so`、`libm.so`、`libz.so`、`libdl.so`、`libc.so`。其中前几个属于系统/vendor 命名空间库而非公开 NDK 库——解释了为何自定义驱动 namespace 必须挂到 Vulkan Loader 所在 namespace 下继承依赖。
+   - 另有第三方源码分析报告符号污染事故（内部函数指针变量命名为 `android_get_exported_namespace` 被导出，导致其它库把变量当函数跳转崩溃）——我们的 native hook 库必须默认 `-fvisibility=hidden`，内部符号加 version script/localize，禁止导出 `android_*` / `vk*` 同名符号（搜索来源：第三方技术草稿，作为设计警示，不作为已复现事实）。
+5. **PanVK 与 Mali 边界**：用户总纲要求不能把 AdrenoTools 当 Mali/PanVK 通用方案。补充原则：PanVK（Mesa `panfrost` Vulkan 驱动，产物常见名 `libvulkan_panfrost.so`）用户态必须与设备 Mali **内核 KMD（`mali_kbase`）ioctl 版本/ABI** 匹配，且依赖的 kernel 接口与 Turnip 面向高通 KGSL 的路径不同；FCL 的 `driver_gpu` 字段虽已定义 `mali`，但其 `linkerhook` 的 namespace 加载路径是否在所有 Mali 驱动上验证成功仍需逐驱动真机验证。**第一阶段只承诺：驱动包导入/识别/ELF 与依赖预检/实例绑定/快照回滚框架，以及系统驱动默认路径；不承诺任意 Mali 机器可加载第三方 PanVK**。
+6. **16KB 页大小官方要求 `[已验证-官方文档]`**：Android Developers《支持 16 KB 页面大小》：Android 15 起 AOSP 支持 16KB；以 API 35+ 为目标的应用 2027-02-01 起在 Google Play 更新需满足 16KB；NDK r28+ 默认 16KB ELF 对齐；r27 及更低需 `-Wl,-z,max-page-size=16384`；运行时禁止硬编码 `PAGE_SIZE=4096`（NDK r28 在 64 位 ABI 默认不定义 `PAGE_SIZE` 宏），应使用 `getpagesize()`/`sysconf(_SC_PAGESIZE)`；建议 AGP 8.5.1+ 与未压缩 native 库对齐。注意这与 libadrenotools `useLegacyPackaging=true` 的要求存在张力，见风险 R-07。
+
+## 6. UI / 液态玻璃 / 模组生态事实
+
+- **Kyant0 AndroidLiquidGlass**：当前仓库已发展为 Compose Multiplatform 的 **`io.github.kyant0:backdrop`** 库（坐标 `backdrop:2.0.2`），README 明确说明它是 backdrop 效果库，**不提供高层 UI 组件**（按钮等只是 catalog 示例），许可证 Apache-2.0。**它是 Compose Multiplatform/Kotlin 库，不是 Flutter 包，不能在 Flutter UI 中直接依赖**。Flutter 的液态玻璃主题只能参考其光学参数（折射、色散、模糊、高光边缘、按压形变）用 Flutter `BackdropFilter`、自定义 shader/FragmentProgram 或绘制层自研，并提供性能降级开关；原生 Android 视图侧若个别使用 Compose 组件则需额外引入 Compose runtime，第一阶段不做。
+- **Create / Valkyrien Skies / Axiom / ZSTD**：
+  - **Create（机械动力）**：传动与机械动画渲染重、衍生附属模组极多；不同 Create 版本渲染管线（如 Flywheel 相关后端）差异大，须按 MC 版本固定兼容矩阵实测。
+  - **Valkyrien Skies (VS2)**：物理引擎驱动船只/移动结构（MC百科与 Modrinth 页面核实支持 1.12.2–1.20.1 等多 Loader 区间，2.4.x 声明对 Create 6.0 的兼容），物理线程与自定义碰撞/渲染对 native 内存、线程调度与 OpenGL 后端稳定性敏感；通常还需 Kotlin for Forge / Cloth Config / Kotlin stdlib 等前置（以具体 mod 元数据为准）。
+  - **Axiom（世界编辑器，Moulberry）**：官方下载页显示当前版本（如 v6.2.1）面向 **Fabric**，已适配到 MC 26.4 及 1.20.1–1.21.x 多版本，采用自带 EULA（商业使用付费等限制，许可证 All Rights Reserved 见第三方平台标注）。技术社区反馈其依赖 ImGui 原生库，在 Android 上面临桌面 glibc `.so` 不可直接加载、ARM64 与 OpenGL ES/GLSL 差异问题（该来源为第三方教程，具体 native 依赖名需在下载真实 Axiom jar 后解包核实）。**绝不可在插件市场重新分发 Axiom 文件**。
+  - **“ZSTD”与 DH（2026-12-26 发起人已澄清）**：发起人第 8 条明确其需求是 **让 DH（Distant Horizons，地平线 LOD Mod）直接运行、无需手动补全库**。社区里 DH 安卓崩溃常与 zstd 混在一起，根因已由源码/二进制证实：①DH 自带桌面 glibc `libzstd-jni` 依赖 `libpthread.so.0`（Bionic 无此库）；②DH 把 `com.github.luben.zstd` 重定位为 `dhcomgithubluben.zstd`，JNI 符号变为 `Java_dhcomgithubluben_zstd_*`；③DH 把 `org.sqlite` 重定位为 `dh_sqlite`，JNI 符号变为 **`Java_dh_1sqlite_*`**（JNI `_`→`_1`），JDBC URL 变为 `jdbc:dh_sqlite`；④`sqlite-jdbc` 在 3.50.1.0 才修好非 Termux Android 平台识别（issue #1210），不能靠全局 `-Dos.name=Android` 绕过。
+    - **已实测参考二进制**：ZL `NativeLibPlugin`（`plugin/zstd-jni-dhcompat`）AAR 中的 `libzstd-jni-1.5.7-6-dhcompat.so`（arm64-v8a，603,112B，SHA-256 `142005e9b26e0797eb7d3ab64503803522939726d5c964cc1f77fc7665e3c79f`）`PT_LOAD` 全部 `p_align=16384`（16KB 兼容），`DT_NEEDED` 仅 `libm/libdl/libc`，导出 **296 个 `Java_` 符号（同时含标准与 `dhcomgithubluben` 双前缀）**。Amethyst `Tools.java:510` 通过 `-DZstdNativePath=...` 注入；ZL2 通过 `NativePluginManager` 注入 JVM 参数与 `java.library.path`。
+    - **安全发现**：ZL `NativeLibPlugin` 模板 `build.gradle.kts` 公开写死签名库密码 `common_plugin` 且 `common_plugin.jks` 公开，任何人可伪造同签名插件 APK——**本项目不扫描/信任第三方 APK 原生插件，改用一方 CI 固定 commit 编译的 `mc-native-compat` 包 + SHA-256/签名锁定**。完整方案见 `docs/jvm/MOD_NATIVE_AND_DH_COMPATIBILITY.md`。
+
+### 6.1 发起人锁定的平台与授权基线（2026-12-26）
+
+- 项目许可证：**GPL-3.0-only**（ADR-0001 `Accepted`）。
+- 最低系统：**Android 11（`minSdk = 30`）**；正式支持 ABI：仅 **`arm64-v8a`**（`x86_64` 仅开发模拟器辅助）（ADR-0012）。
+- 安全区默认：自动圆角/挖孔计算 + F3 硬保护底线 + **纯黑黑边**；登录：**Microsoft 官方 OAuth + 本地离线账户**；插件信任：**安全优先**（执行代码/native 必签名验哈希 + 权限确认，封禁永不放行）。
+
+### 6.2 真机测试设备池（详见 `docs/performance/DEVICE_TEST_MATRIX.md`）
+
+1. **iQOO Z10 Turbo+（`V2507A`）**：天玑 9400+、**Immortalis-G925**（用户口述 mailG925）、12/16GB、AMOLED 圆角；用户自报 **Android 16 + 已 Root**（Root 管理器类型待问）。Mali/Immortalis 阵营与 Root 调频门禁主测机（**不能在此机用 AdrenoTools/Turnip**）。
+2. **联想小新 Pad Pro 13（`TB376FC`）**：骁龙 8s Gen 4（Adreno 825 公开规格待探针复核）、8/12GB、13" 3504×2190 144Hz LCD；用户自报 **Android 17**（出厂安卓16，待探针确认），未说明 Root 按普通权限处理。Turnip 绑定与 3.5K 大屏主测机。
+3. **一加 Ace 6（朋友）**：骁龙 8 Elite、Adreno 830、Android 16（ColorOS），非 Root 测试包回传。
+4. **荣耀 WIN RT（朋友）**：骁龙 8 Elite、Adreno 830、12/16GB、6.83" 2800×1272 **185Hz** OLED 中置挖孔、Android 16（MagicOS 10），非 Root 测试包回传。
+5. **真我 Q3s**：用户口述“骁龙755”实为官方 **骁龙 778G / Adreno 642L**，6/8GB，6.6" LCD **左上挖孔**，用户自报 Android 12（出厂安卓 11）。用于测试 `WindowInsets` 左上挖孔对 F3 的保护、小内存预算与 Turnip 对 642L 的真实支持度（不预设可用）。
+6. 设备池覆盖 OriginOS / ZUI / ColorOS / MagicOS / realme UI 五种 ROM 与 Android 12～17；`minSdk=30` 下限用 API 30 `arm64-v8a` 模拟器冒烟门禁。
+
+## 7. 核心术语与易混概念
+
+- **游戏原生图形 API**：Minecraft 自身选择的底层 API（OpenGL 或 26.2+ 官方实验性 Vulkan）。决定权在游戏 `options.txt` / 渲染初始化代码。
+- **渲染器实现**：原版渲染器、Iris/Sodium 光影管线、或 VulkanMod（将游戏渲染器改写为 Vulkan 的 Mod）。VulkanMod 与官方 Vulkan 后端、OpenGL→Vulkan 转译是三件事。
+- **OpenGL 转换/实现后端**（仅当游戏走 OpenGL）：GL4ES/NG-GL4ES（GL→GLES）、MobileGlues（GL→GLES 3.2）、Zink（GL→Vulkan，Mesa）、ANGLE（GLES→Vulkan 或原生 GLES）、VirGL（虚拟 GPU 转译）。
+- **GPU 驱动**：系统 Vulkan/GLES 驱动（Qualcomm Adreno 闭源驱动、Mali 闭源驱动）或自定义用户态驱动（Turnip `libvulkan_freedreno.so`、实验性 PanVK `libvulkan_panfrost.so`）。
+- **超分（Upscale）**与**帧生成（Frame Generation）**：超分降低内部渲染分辨率再放大/重建细节；帧生成提高显示输出帧率，**不改变游戏模拟 tick 速率**。

@@ -1,0 +1,38 @@
+# Build outputs
+build/
+**/build/
+out/
+*.apk
+*.aab
+*.so
+*.o
+*.part
+*.class
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+pubspec.lock
+
+# Android local SDK
+local.properties
+**/local.properties
+*.jks
+*.keystore
+
+# Python / PoC caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local secret material (never commit)
+**/keystore.properties
+**/secrets.properties

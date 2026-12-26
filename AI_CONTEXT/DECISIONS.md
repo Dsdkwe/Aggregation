@@ -1,0 +1,134 @@
+# 架构决策记录（DECISIONS）
+
+状态说明：`Accepted`（团队当前执行约定）/ `Proposed-Owner`（推荐方案，需项目发起人确认后锁定）/ `Superseded`。
+
+## ADR-0001：项目整体许可证与代码复用策略（Accepted — 发起人 2026-12-26 回复“1 支持”确认 GPL-3.0-only）
+
+- 背景：FCL、ZL2 为 GPL-3.0；ZL2 有 Section 7 名称/非官方标识/专有协议排除条款；Amethyst 与最新 Pojav 快照为 LGPL-3.0；MobileGlues 为 LGPL-2.1；libadrenotools 为 BSD-2-Clause。
+- 推荐：项目整体采用 **GPL-3.0-only**（本仓库原创模块同为 GPL-3.0-only），不追求闭源商业核心。
+  - 借鉴 FCL 下载体验优先**复用接口思想或在其许可证下合规引入 FCLCore 模块**并保留版权头，避免逐行无标记复制。
+  - ZL2 代码若复用：逐文件登记来源 commit，遵守 Section 7（不含 ZL/ZalithLauncher 名称、标注“非官方修改版”、不复制专有协议/隐私政策）。UI 因采用 Flutter 且独立编写，默认不复制 ZL2 Compose UI 代码。
+  - Amethyst/Pojav 运行时桥（LWJGL native stub、JRE launcher C 代码）优先作为独立组件/LGPL 动态链接边界集成，固定 commit 并记录补丁集。
+  - 建立 `THIRD_PARTY_NOTICES` 自动生成与发布门禁。
+- 后果：闭源专有插件 SDK 若调用 GPL 核心内部接口会受 GPL 传染约束；第三方插件通过明确的插件 ABI/进程边界发布，并在插件开发文档中写明许可证要求。若发起人希望商业闭源分发，则必须避免复制 GPL 代码、仅进程隔离使用 LGPL/自研替代——成本显著更高，需重新评估。
+
+## ADR-0002：UI 用 Flutter，但游戏窗口与输入不放进 Flutter 引擎（Accepted）
+
+- 背景：发起人初步确定 UI 用 Flutter，核心运行时用 Kotlin/Java/C/C++。游戏内触控/鼠标映射、GLFW/SDL 事件通道、高帧率 Surface/Vulkan swapchain 已在上游启动器原生层成熟。
+- 决策：
+  - 启动器主界面使用 Flutter；UI 结构与设计 token/主题分离，业务逻辑在原生/Kotlin 领域服务与控制器，Flutter 通过平台通道调版本化 `ControlApi`。
+  - 游戏 Activity 在独立进程（`:game`）中使用原生 Android 容器（优先评估 SurfaceView/TextureView + SDL3/上游原生 GLFW 桥）渲染游戏与游戏内原生悬浮层（性能 HUD、Bongo Cat、鼠标指针插件）。
+  - `Kyant0/AndroidLiquidGlass`（Backdrop）是 Compose Multiplatform 库，**不直接作为 Flutter 依赖**。未来液态玻璃作为可选主题用 Flutter 自绘/shader 实现，低性能设备自动关闭折射与模糊。
+- 后果：两套 UI 工具包并存（Flutter 主界面 + 原生游戏内覆盖层），但边界清晰、游戏性能与输入延迟不受 Dart/平台通道影响。
+
+## ADR-0003：独立游戏进程 `:game` + 同进程前台服务 + 会话状态持久化，不承诺永久保活（Accepted）
+
+- 背景：Activity 退出不代表进程退出；模式 A 要求关闭/释放启动器主 UI 后游戏、Runtime Manager、悬浮窗继续工作。
+- 决策：
+  - `:game` 独立进程承载游戏 JVM、原生输入、游戏内悬浮窗，并在 `:game` 进程内运行 `GameSessionService`（`START_NOT_STICKY`、前台通知、API 34+ `specialUse`）。这样模式 A 销毁主进程 Flutter Activity 甚至主进程被回收时，游戏进程仍有独立前台服务优先级。
+  - `RuntimeSessionController`（逻辑在 `runtime-manager`）在 `:game` 中维护会话状态机，通过 Binder/AIDL 或 `LocalSocket`（文件描述符传递、权限校验、会话 nonce）向主进程提供 IPC；主进程存活时订阅状态流，主进程被杀后重开 UI 可通过扫描/绑定活跃会话重新接管。
+  - 模式 A：启动确认进入可玩状态后调用 `finishAndRemoveTask`/`finish` 销毁主 UI（可配置是否杀主进程，默认只销毁 UI Activity 并释放其资源，不主动杀可能持有其他任务的主进程）；模式 B：主 UI 保留在后台继续展示状态与监控。
+  - 会话状态与驱动/调频/下载快照采用原子写文件（`.tmp` + `fsync` + rename）持久化。异常重启后**默认提供恢复选项而不是自动加载旧世界**（防止世界损坏与循环崩溃）；只有 ModLoader 安装器等无界面幂等任务允许有限次数自动重试（参考 ZL2 的 15 分钟超时与 JRE 回退链）。
+- 后果：不承诺“永久保活”；若系统（尤其是激进省电 ROM）杀掉 `:game` 进程，游戏随之结束，UI 能准确报告“被系统终止 / native 崩溃 / JVM 退出码”。安装器 `:jvm` 进程与游戏 `:game` 进程隔离，不采用 ZL2 安装器与游戏互相强杀的互斥模型（仅对共享全局实例目录加文件锁，防止同时写坏同一实例）。
+
+## ADR-0004：JVM 生命周期与 GC 支持一律以二进制探针实测为准（Accepted）
+
+- 背景：MC 26.4.1 已要求 Java 25；ZGC 在 JDK 21 与 JDK 23/24/25 的参数语义不同；Android/Bionic 的 HotSpot 移植对 GC 支持缺乏官方保证。
+- 决策：
+  - 内置/可下载运行时规划 **JRE 8、17、21、25**（`aarch64` 为第一优先级；`x86_64` 模拟器兼容；arm32 仅旧运行时可选）。
+  - 按版本 JSON `javaVersion.majorVersion` 选择最低匹配 JRE，允许高级用户覆盖但经 `JVM Compatibility Checker` 给出红/黄/绿风险。
+  - `GCManager` 对 G1GC、ParallelGC、ZGC、分代 ZGC 分别生成候选参数列表，**实际执行 `<java> <flags> -Xlog:gc:stdout -version` 探针**（超时保护），必须退出码 0 且日志包含对应收集器标识才标记支持。分代 ZGC 只有在探针确认分代模式启用后才显示可用。
+  - 不盲目加 `-Xmx`、不强制 C2 线程数、不全局改 `nice` 优先级；采用基于 `MemAvailable`、cgroup 内存上限、native/图形保留内存的堆预算公式。
+  - JIT/类加载优化优先验证低风险项（参数透传保护、classpath 长度优化、按 classpath 哈希隔离的 AppCDS 实验），并明确自定义 ClassLoader（Forge LaunchWrapper 等）对 CDS 的覆盖限制。
+- 后果：少数 JRE 上 ZGC 开关会显示“当前运行时未验证支持”，这是刻意设计而非缺陷。
+
+## ADR-0005：图形架构采用“四轴正交模型”，游戏自有 Vulkan 对象不被启动器越权管理（Accepted）
+
+- 背景：Minecraft 26.2+ 官方原生 Vulkan、OpenGL→Vulkan 转译（Zink）、VulkanMod、GPU 驱动是四个不同层次；总纲要求区分它们，且列出 Vulkan Engine 的 Instance/Pipeline/Shader 等组件。
+- 决策：四轴独立配置与校验（详见 `docs/graphics/GRAPHICS_ARCHITECTURE_AND_SAFE_AREA.md`）：
+  1. 游戏图形 API（`OpenGL` / `NativeVulkan`，映射 `preferredGraphicsBackend` = `opengl` / `vulkan` / `default`）；
+  2. 渲染器/管线实现（原版、VulkanMod、Sodium/Iris 等模组组合约束）；
+  3. OpenGL 后端（游戏走 OpenGL 时：系统 EGL/GLES 路径、GL4ES、MobileGlues、ANGLE、Zink、VirGL 等）；
+  4. GPU 驱动绑定（System、Turnip、实验 PanVK、插件驱动）。
+- `VulkanEngine` 内部区分**探测/校验子系统**（启动器自建临时 `VkInstance` 查扩展、Features、`VkPhysicalDeviceProperties`、queue family surface 支持、内存属性，并在必要时做离屏/最小 swapchain 初始化）与**自有后处理/呈现子系统**（超分 shader、合成 pipeline、Vulkan 内存管理）。原生 Vulkan Passthrough 模式下，`VkInstance`/`VkDevice`/`VkSwapchain` 由游戏官方渲染器创建，启动器不越权接管。
+- 驱动/Vulkan 探测放在**独立一次性 `:probe` 进程**执行（带超时和崩溃捕获），崩溃只标记该驱动/组合不可用，不拖垮启动器或游戏。
+- 图形偏好支持：`AUTO`、`NATIVE_VULKAN_FIRST`、`NATIVE_OPENGL_FIRST`、用户强制指定；每次回退必须记录原因并在 UI 可见。
+
+## ADR-0006：驱动管理分阶段承诺；静态 ELF 预检 + namespace 动态验证 + 快照回滚（Accepted）
+
+- 决策：
+  - 第一阶段先实现领域模型与本机可测的静态检查（SHA256、ABI、ELF `PT_LOAD` 16KB 对齐、`DT_NEEDED` 分类依赖检查），并在文档中定义实例绑定、配置快照、崩溃回滚契约。
+  - 实际加载优先评估 **FCL 式 `android_dlopen_ext` hook + 隔离 namespace（继承 Vulkan loader namespace）** 与 **libadrenotools** 两条路线，在第二阶段用真机基准比较维护成本、API 版本兼容与 16KB 兼容。注意 libadrenotools 官方要求 `useLegacyPackaging=true`、内部私有存储路径、arm64；与 16KB 未压缩 `.so` 打包策略冲突必须实测取舍（风险 R-07）。
+  - 驱动依赖白名单分两类：公开 NDK 库与 Android 系统/vendor 共享库（如 Turnip 实测的 `libcutils/libhardware/libnativewindow/libsync`），后者必须在目标 namespace 内验证可解析，不可一刀切拒绝也不可无视。
+  - 驱动成功标准不是 `dlopen` 非空，而是：驱动探针实际加载成功 + `vkEnumeratePhysicalDevices` 返回预期设备且 `vendorID/deviceID/driverUUID` 匹配 + Vulkan 实例/设备与基本 Surface 能力满足目标游戏要求 + 游戏实际渲染存活观察窗通过。
+  - Mali/PanVK 不承诺通用；PanVK 须绑定 `mali_kbase` 内核版本检查与单独驱动适配配置。
+
+## ADR-0007：游戏画面安全区域采用“真实视口内缩 + 圆角圆弧几何约束 + 可配置用户边距”（Accepted）
+
+- 决策：
+  - 不使用纯全面屏无保护沉浸。游戏渲染容器（`TextureView`/`SurfaceView`）按计算出的安全视口矩形内缩，使**游戏 framebuffer 内部的左上角 F3 文本**物理位置进入安全圆内，而非只在系统 UI 层画个框。
+  - 圆角计算基于圆角圆心 `(R, R)` 与半径 `R - safetyPadding` 的圆内约束（解析求最小对称内缩），同时叠加 `WindowInsets`（cutout/systemBars/必需区域）、横竖屏旋转、挖孔位置与用户自定义附加边距。
+  - API 31+ 优先读取 `WindowInsets.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)` 等；低版本或厂商未上报圆角时采用保守默认半径 + 设备档案 + 用户手动校准滑块。
+  - 输入事件坐标必须按 `displayedTextureRect -> gameViewport` 逆变换（吸收 FCL `JVMActivity` 强制分辨率 letterbox 经验：显示区域与输入换算同源）。
+  - 实时显示验收不以 F2 截图代替：用实体圆角遮挡模板叠加屏幕拍照/录屏外拍 + 游戏内 F3 锚点自动采样点截图（`PixelCopy` 检查游戏侧位置）双重验证；允许用户开启半透明“安全框参考线”调试模式。
+- 后果：极限追求屏占比的用户会看到一定黑边，但可在不越过 F3 可见性硬底线的前提下微调。
+
+## ADR-0008：下载文件校验采用“源哈希 + 本地 SHA-256 锁定”双轨（Accepted）
+
+- 背景：Mojang 官方版本 JSON 中大量库与客户端文件提供的是 **SHA-1** 而非 SHA-256；发起人要求 SHA-256 与镜像安全。
+- 决策：首次下载校验上游元数据提供的哈希（SHA-1/SHA-256，若有官方 SHA-256 优先使用）；验证通过后计算并写入本地实例锁文件 `integrity-lock.json` 的 SHA-256。后续修复、镜像下载与增量校验一律对照已锁定的 SHA-256，镜像源即使被劫持也无法替换字节。完整文件替换前不污染现有可用文件（先下 `.part` 校验通过后原子 rename）。
+- 非关键整合包文件缺失标记 **`PENDING_REPAIR`（待修复）**，安装结果状态为 `READY_WITH_PENDING_REPAIRS`；关键文件（版本 jar、必要库、loader 核心 jar 等，由元数据与规则分类）缺失返回 `BLOCKED`，严禁显示“安装成功”。
+
+## ADR-0009：超分与帧生成分模块、先空间后时间，B 模式优先探索进程内离屏呈现（Accepted）
+
+- 超分（`UpscaleEngine`）与帧生成（`FrameGenEngine`）在接口、配置、开关、指标上分开，但共享可选的 `FrameContext`（颜色、深度、运动矢量、抖动、帧时间、同步 fence）。缺少深度/运动矢量时不得伪装成时间超分或基于真实运动矢量的插帧。
+- 落地顺序：渲染分辨率缩放 + 空间超分（如双三次/Lanczos、RCAS 锐化、FSR1 类空间 pass）→ 评估时间超分（深度/运动矢量/抗抖动可得性）→ 屏幕空间估算插帧与运动矢量帧生成。
+- A 模式：按渲染管线族（官方 OpenGL、官方 Vulkan、特定光影管线）逐个做适配器；不承诺所有 Mod 兼容。
+- B 模式：优先研究在**自有 `:game` Activity 内**将游戏渲染到离屏 `SurfaceTexture`（降分辨率），再由启动器后处理 Surface 渲染到最终显示 Surface；这比 MediaProjection 录屏少一次跨进程编码/权限弹窗。MediaProjection 作为跨场景补充方案需处理 Android 14+ 单次授权单次 VirtualDisplay 限制与 `mediaProjection` 前台服务类型。B 模式输出明确标注“捕获级增强”，不保证所有游戏/驱动可用。
+
+## ADR-0010：原生插件安全参考 VPL，但核心契约自建为可测模型（Accepted）
+
+- Manifest 必含总纲全部字段；native/含原生代码的插件分发包必须有 SHA-256 与 Ed25519 签名验证，权限分级（只读配置类 vs 注入 native 库/执行脚本/修改系统参数/访问网络账号等危险类）。
+- 对 **APK 型 native 插件**，第二阶段评估直接依赖或借鉴 ZL `VerifiedPluginLoad`（LGPL-3.0，证书信任链、Ed25519 签名信任列表、封禁优先、fail-closed、加载前复查）而非自造 APK 签名校验轮。对 **ZIP/tar 驱动包与资源插件**，用本阶段验证过的 Ed25519 detached 签名 + SHA-256 + 权限确认模型。
+- GitHub Releases 只是分发渠道，不等于可信；危险权限必须交互确认，安装/更新采用 staging 目录 → 校验 → 原子切换 → 保留上一版本用于回滚。
+
+## ADR-0011：原始总纲输入与阶段范围的确认（Accepted）
+
+- 用户上传的 `总纲.json` 实为 UTF-8 纯文本（13903 字节、540 行），内容完整，包含第 378–380 行“非关键文件暂时缺失标记待修复、关键依赖缺失不得假装安装成功”，并明确要求**第一阶段先输出六项文档、不要立即生成整个项目全部代码**。
+- 因此本阶段交付 = 完整目录与 `AI_CONTEXT` + 六项核心交付文档与分领域设计文档 + `tests/phase1/` 下 5 组小型可验证原型与测试报告。各业务根目录本阶段仅放职责/边界 `README.md`。
+
+## ADR-0012：最低系统锁定 Android 11（API 30）、正式目标架构 `arm64-v8a`（Accepted — 发起人 2026-12-26 确认）
+
+- 发起人答复第 3 条：“安卓11以上，64位V8a”。取代早期文档中的 `minSdk = 26` 建议值。
+- 基线：`minSdk = 30`，`targetSdk` 按现代 Android 构建要求取最新稳定目标版本；正式对外支持 ABI 仅 `arm64-v8a`，`x86_64` 仅作 CI/模拟器辅助构建，不支持 32 位 `armeabi-v7a`。
+- 积极影响：最低 API 30 已具备 memfd、现代 linker namespace 与 `WindowInsets` 行为基础，减少 API 26～28 兼容分支；但 Android 10+（含 API 30）的应用可写目录 `execve` 限制必须在 T-11/T-13 真机验证 JRE 启动方式（`JLI_Launch` 进程内启动或打包进原生库目录的启动器二进制），不能照搬 Linux 桌面直接 exec `data/` 下 `java` 可执行文件的做法。
+- 真机测试矩阵：现有物理机覆盖 Android 12～17；API 30 底线通过官方 API 30 `arm64-v8a` 模拟器做冒烟门禁（不强求用户刷机降级）。
+
+## ADR-0013：Distant Horizons（DH）免手动补库原生兼容包（供应链策略已被 ADR-0015 更新，信任红线保留）
+
+- 背景：发起人第 8 条说明“ZSTD”实际指让 **DH（地平线 LOD Mod）直接运行无需手动补全库**。经上游源码与二进制核查，DH 在安卓失败由三层因素叠加：①桌面版 zstd-jni 链接 glibc `libpthread.so.0`（Bionic 无此库）；②DH 将 Java 包重定位为 `dhcomgithubluben.zstd`（JNI 需导出 `Java_dhcomgithubluben_zstd_*`）；③DH 将 `org.sqlite` 重定位为 `dh_sqlite`（JNI 符号 `Java_dh_1sqlite_*`），旧版 sqlite-jdbc（< 3.50.1.0）在安卓非 Termux 环境下平台检测错误。
+- 决策：
+  - 采用启动器管理的**一方 `mc-native-compat` 包**（优先本仓库 CI 固定源码 commit + NDK r28+ 交叉编译，16KB 页对齐，`DT_NEEDED` 不含 glibc soname），随实例识别 DH 自动下载/校验/注入 `-DZstdNativePath` 与 native 库路径；不篡改用户原始 DH JAR、不全局覆盖 `-Dos.name`。
+  - 安全红线：不采用 ZL2 `NativeLibPlugin` 那种扫描本机其它 APK 且上游公开共享签名密码 `common_plugin.jks` 的信任方式；兼容包必须有 SHA-256 锁定与签名/清单校验、加载前 ELF 预检（复用 T-08 规则扩展 glibc soname 黑名单与 JNI 前缀检查）。
+  - 启动前对未锁定组合做隔离进程原生自检（zstd 往返 + SQLite JDBC 读写），失败按 `dhVersionRange` 切换匹配兼容包版本（最多 1 次自动重试），并在日志诊断中识别原生崩溃特征自动恢复。
+  - DH 能加载库不等于各渲染后端画面正常：纳入 MobileGlues / ANGLE / Turnip+Zink / 原生 Vulkan 真机矩阵与手机端 LOD 视距省电预设测试。详见 `docs/jvm/MOD_NATIVE_AND_DH_COMPATIBILITY.md`。
+
+## ADR-0014：发起人对其余关键事项（D-04～D-07）的确认记录（Accepted — 2026-12-26）
+
+- D-05 安全区：发起人确认默认“标准安全（圆角/挖孔自动计算 + F3 硬底线）+ 纯黑黑边”。
+- D-06 账号：发起人确认只做 **Microsoft 官方 OAuth 登录 + 明确标注的本地离线账户**（不内置第三方 authlib-injector 皮肤站）。
+- D-07 插件安全：发起人回复“安全就行”，按推荐安全底线执行（能执行代码/注入 native 的插件必须有效签名 + 权限确认 + 封禁永不放行；纯资源包放宽）。
+- D-04 MVP 边界：发起人表示“不清楚你的意思”，团队已用通俗语言解释并按推荐默认边界执行——**先把“能装游戏、能装常用 Mod（含 DH 免手动补库）、登录能进世界、左上 F3 不被圆角挡住、切后台/关主界面游戏照跑、不闪退”的基础体验做扎实**；超分插帧、Root 调频、Bongo Cat 美化市场、AI Agent 远程控制等放在后续阶段逐步开放，不在第一版可玩版里打包票。
+
+## ADR-0015：无电脑测试拓扑（iQOO KSU + Operit 本机执行）与 DH 社区插件内置预装优先（Accepted — 发起人 2026-12-26 第二次确认）
+
+- 发起人最新条件：① 没有电脑；② iQOO `V2507A` 装有 **Operit** 且 Root 框架确认为 **KernelSU（KSU）**；③ 联想小新 Pad Pro 13 **确认无 Root**；④ DH 修复社区已有插件，要求**预装即可**；⑤ 要求输出整个当前项目供下载。
+- 无电脑测试拓扑：
+  - D-A（iQOO）真机编排与采集由 **Operit** 完成：Ubuntu 24 PRoot 终端跑 Python/Java 逻辑测试，**明确标注 PRoot/glibc 结果不等同于 Android Bionic**；安卓属性、页大小、Root `id`、后续 `am start`/`run-as` 拉起测试组件通过 **Android 原生 Shell（`/system/bin/sh` 与 `su`）**执行。默认脚本不调用 `su`，避免未经用户同意弹 KSU 授权框；`--probe-root` 显式传入才触发。
+  - D-B（联想无 Root）与朋友设备 D-C1/D-C2：后续提供 `DeviceProbe.apk` **本机自测 + 导出 zip + 微信/QQ/互传分享**，彻底取消 USB/电脑 ADB 依赖；API 30 下限通过 GitHub Actions 云端模拟器验证，不要求用户有电脑或刷机。
+  - 详细操作与可复制给 Operit 的提示词见根目录 `OPERIT_QUICKSTART.md`；本机探针脚本为 `tools/operit/android_device_probe.sh`。
+- DH 社区插件预装策略（取代 ADR-0013 中“优先一方自研编译”的供应链顺序，保留其安全与运行时护栏）：
+  - 采用 **`INTERNAL_NATIVE_BUNDLE`（启动器内部原生包预装）**：固定社区仓库 `ZalithLauncher/NativeLibPlugin` 分支 `plugin/zstd-jni-dhcompat` commit `0a3af836ef704f0e2275d0b1c167375dcd178e6a`（movte 提交、GitHub 签名验证有效），锁定 AAR SHA-256 `b08dab9d...` 与 arm64 `.so` SHA-256 `142005e9...`（已实测 16KB 对齐、双 JNI 符号、只依赖 `libm/libdl/libc`），随构建/首次运行把 `.so` 和 BSD-2 许可证释放到启动器私有目录并自动注入 `-DZstdNativePath`。
+  - **不安装也不默认可信外部插件 APK**：因为该插件 APK 模板使用公开密码 `common_plugin` 的共享签名密钥，安装外部 APK 既不安全、又需要用户走系统安装确认且无法跨设备静默预装；内部原生包模式**无需 Root、无需安装 APK 权限、联想无 Root 平板同样可用**。
+  - **SQLite 覆盖边界诚实分流**：社区 dhcompat AAR **只解决 zstd**。上游 DH `NativeRelocator` 缓存清单与新版打包资料显示新版 DH 已自带 `dh_sqlite/native/Linux-Android/aarch64/libsqlitejdbc.so`，此类版本配合 zstd 插件即可跑通；旧版 DH 若无此条目，仍需实例级 SQLite 原生兜底或明确提示不支持该旧版本（自研重编译降为兜底）。同时本机直接读取 `xerial/sqlite-jdbc` 最新 `OSInfo.java` 源码确认其新版 `isAndroid()` 通过 `java.runtime.name` / `uname -o` / `/system/lib(64)/libGLESv1_CM.so` 判断 Android（3.50.1.0 修复线）。
+  - 工具实现：`tools/native-compat/prepare_preinstalled_bundle.py` 与 `plugin-manager/builtin-plugins/dh-zstd-dhcompat.lock.json` 已落地并通过单元测试（含固定 commit URL 真实 HTTPS 下载验证、坏哈希/路径穿越/4KB 对齐/glibc 依赖拒绝与失败不破坏旧版本）。

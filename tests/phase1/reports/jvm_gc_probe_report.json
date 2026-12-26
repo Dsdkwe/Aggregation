@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "javaBin": "/root/.sdkman/candidates/java/current/bin/java",
+  "javaSha256": "f13d09779157917491972434de046fbaebc579f9b5798d1fb738c350378c4c6b",
+  "javaMajor": 20,
+  "results": {
+    "G1": {
+      "collector": "G1",
+      "supported": true,
+      "flags": [
+        "-XX:+UseG1GC"
+      ],
+      "marker": "Using G1",
+      "javaMajor": 20,
+      "attempts": [
+        {
+          "flags": [
+            "-XX:+UseG1GC"
+          ],
+          "exitCode": 0,
+          "hasExpectedMarker": true,
+          "fatalMarker": null,
+          "passedInitProbe": true
+        }
+      ],
+      "durationMs": 38.31
+    },
+    "PARALLEL": {
+      "collector": "PARALLEL",
+      "supported": true,
+      "flags": [
+        "-XX:+UseParallelGC"
+      ],
+      "marker": "Using Parallel",
+      "javaMajor": 20,
+      "attempts": [
+        {
+          "flags": [
+            "-XX:+UseParallelGC"
+          ],
+          "exitCode": 0,
+          "hasExpectedMarker": true,
+          "fatalMarker": null,
+          "passedInitProbe": true
+        }
+      ],
+      "durationMs": 38.03
+    },
+    "ZGC": {
+      "collector": "ZGC",
+      "supported": true,
+      "flags": [
+        "-XX:+UseZGC"
+      ],
+      "marker": "Using The Z Garbage Collector",
+      "javaMajor": 20,
+      "attempts": [
+        {
+          "flags": [
+            "-XX:+UseZGC"
+          ],
+          "exitCode": 0,
+          "hasExpectedMarker": true,
+          "fatalMarker": null,
+          "passedInitProbe": true
+        }
+      ],
+      "durationMs": 49.97
+    },
+    "ZGC_GENERATIONAL": {
+      "collector": "ZGC_GENERATIONAL",
+      "supported": false,
+      "reason": "NOT_GENERATIONAL",
+      "javaMajor": 20,
+      "attempts": [
+        {
+          "flags": [
+            "-XX:+UseZGC",
+            "-XX:+ZGenerational"
+          ],
+          "exitCode": 1,
+          "hasExpectedMarker": false,
+          "fatalMarker": "Unrecognized VM option",
+          "passedInitProbe": false
+        },
+        {
+          "flags": [
+            "-XX:+UseZGC"
+          ],
+          "exitCode": 0,
+          "hasExpectedMarker": true,
+          "fatalMarker": null,
+          "passedInitProbe": false,
+          "generationalConfirmed": false,
+          "generationalEvidence": "PrintFlagsFinal has no ZGenerational=true flag"
+        }
+      ],
+      "durationMs": 119.37
+    }
+  }
+}
