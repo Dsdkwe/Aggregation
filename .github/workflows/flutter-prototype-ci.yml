@@ -1,0 +1,85 @@
+name: flutter-prototype-ci
+# Flutter UI 原型（launcher-ui/prototype）的云端校验
+# 目的（对应用户验证目标）：
+#   - flutter analyze / flutter test：类型、lint、降级逻辑与横屏冒烟
+#   - flutter build apk --debug：真实经过 impellerc 编译 shaders/glass_refract.frag，
+#     这是本机（无 Flutter/Dart 工具链）唯一能验证 .frag 语法与 uniform 契约的通道。
+# 说明：
+#   - 仅监听原型目录变更，不干扰 phase1-ci。
+#   - android/ 目录由 flutter create 在运行器内生成，不入库（见 prototype/.gitignore）。
+#   - 产物 APK 仅作原型验证，不用于发布。
+on:
+  push:
+    paths:
+      - 'launcher-ui/prototype/**'
+      - '.github/workflows/flutter-prototype-ci.yml'
+  pull_request:
+    paths:
+      - 'launcher-ui/prototype/**'
+      - '.github/workflows/flutter-prototype-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-prototype-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: launcher-ui/prototype
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Toolchain versions
+        run: |
+          flutter --version
+          dart --version
+      - name: pub get
+        run: flutter pub get
+      - name: analyze
+        run: flutter analyze --no-fatal-infos
+      - name: test
+        run: flutter test --reporter expanded
+
+  android-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: pub get
+        run: flutter pub get
+      - name: Generate android platform scaffold
+        run: flutter create --platforms=android --project-name aggregation_ui_prototype .
+      - name: Compile shaders and build debug APK (arm64)
+        run: flutter build apk --debug --target-platform android-arm64
+      - name: Upload debug APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-prototype-debug-apk
+          path: launcher-ui/prototype/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: warn
+          retention-days: 14
