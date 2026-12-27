@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aggregation_ui_prototype/glass/glass_engine.dart';
 import 'package:aggregation_ui_prototype/glass/glass_quality.dart';
+import 'package:aggregation_ui_prototype/theme/glass_role.dart';
 import 'package:aggregation_ui_prototype/theme/glass_tokens.dart';
 
 void main() {
@@ -114,6 +115,61 @@ void main() {
         ),
         isNull,
       );
+    });
+  });
+
+  // C4: cards and inner rows are tinted plates on top of a panel. They must
+  // never create their own BackdropFilter, so the role multipliers are pinned
+  // here before the widget layer is allowed to rely on them.
+  group('GlassRole multipliers (C4 nesting ban)', () {
+    GlassTokens tokensFor(GlassRole role) => GlassTokens.forRole(
+          brightness: Brightness.dark,
+          accent: const Color(0xFF3D7BFF),
+          quality: GlassQuality.full,
+          role: role,
+        );
+    test('only chrome and panel create a backdrop', () {
+      expect(GlassRole.chrome.createsBackdrop, isTrue);
+      expect(GlassRole.panel.createsBackdrop, isTrue);
+      expect(GlassRole.card.createsBackdrop, isFalse);
+      expect(GlassRole.inner.createsBackdrop, isFalse);
+      expect(GlassRole.solid.createsBackdrop, isFalse);
+    });
+    test('chrome.blurSigma > panel.blurSigma > 0, card/inner/solid == 0', () {
+      final chrome = tokensFor(GlassRole.chrome);
+      final panel = tokensFor(GlassRole.panel);
+      expect(chrome.blurSigma, greaterThan(panel.blurSigma));
+      expect(panel.blurSigma, greaterThan(0));
+      expect(tokensFor(GlassRole.card).blurSigma, 0);
+      expect(tokensFor(GlassRole.inner).blurSigma, 0);
+      expect(tokensFor(GlassRole.solid).blurSigma, 0);
+    });
+    test('only chrome and panel allow refraction', () {
+      expect(GlassRole.chrome.refractionMultiplier, greaterThan(0));
+      expect(GlassRole.panel.refractionMultiplier, greaterThan(0));
+      expect(GlassRole.card.refractionMultiplier, 0);
+      expect(GlassRole.inner.refractionMultiplier, 0);
+      expect(GlassRole.solid.refractionMultiplier, 0);
+    });
+    test('the engine refuses refraction for non-backdrop roles', () {
+      final engine = GlassEngine.instance;
+      for (final role in <GlassRole>[
+        GlassRole.card,
+        GlassRole.inner,
+        GlassRole.solid,
+      ]) {
+        expect(
+          engine.refraction(
+            tokens: tokensFor(GlassRole.chrome),
+            quality: GlassQuality.full,
+            logicalBoxSize: const Size(320, 120),
+            devicePixelRatio: 2.0,
+            role: role,
+          ),
+          isNull,
+          reason: '$role must never touch the shader path',
+        );
+      }
     });
   });
 }

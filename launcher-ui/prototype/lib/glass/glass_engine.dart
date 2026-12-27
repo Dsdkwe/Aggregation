@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../theme/glass_role.dart';
 import '../theme/glass_tokens.dart';
 import 'glass_quality.dart';
 
@@ -43,13 +44,23 @@ class GlassEngine {
 
   /// Builds a refraction filter for a glass box, or returns `null` when the
   /// shader path is unavailable (backend, asset, or quality tier).
+  /// [role] gates the shader (only chrome / panel may refract) and scales the
+  /// displacement + dispersion (chrome 1.0, panel 0.667, otherwise 0).
   ui.ImageFilter? refraction({
     required GlassTokens tokens,
     required GlassQuality quality,
     required Size logicalBoxSize,
     required double devicePixelRatio,
+    GlassRole role = GlassRole.panel,
   }) {
     if (quality != GlassQuality.full) {
+      return null;
+    }
+    if (!role.allowsRefraction) {
+      return null;
+    }
+    final double roleMultiplier = role.refractionMultiplier;
+    if (roleMultiplier <= 0) {
       return null;
     }
     if (!shaderFilterSupported) {
@@ -74,10 +85,11 @@ class GlassEngine {
       shader
           .getUniformFloat('uRadius')
           .set(tokens.panelRadius * devicePixelRatio);
+      shader.getUniformFloat('uRefract').set(
+          tokens.refractPx * roleMultiplier * devicePixelRatio);
       shader
-          .getUniformFloat('uRefract')
-          .set(tokens.refractPx * devicePixelRatio);
-      shader.getUniformFloat('uDispersion').set(tokens.dispersion);
+          .getUniformFloat('uDispersion')
+          .set(tokens.dispersion * roleMultiplier);
       final rim = tokens.rimColor;
       shader.getUniformVec4('uRimColor').set(rim.r, rim.g, rim.b, rim.a);
 

@@ -31,8 +31,9 @@ Widget _buildApp(UiSettings settings, DeviceProfile profile) {
 void main() {
   const profile = DeviceProfile(cores: 8, ramMb: 12000, source: 'test');
 
-  Future<UiSettings> pumpLandscape(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(2400, 1080);
+  /// Pumps the shell at a given **logical** size (dpr is pinned to 2.0).
+  Future<UiSettings> pumpAt(WidgetTester tester, Size logicalSize) async {
+    tester.view.physicalSize = logicalSize * 2.0;
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -41,6 +42,15 @@ void main() {
     await tester.pumpWidget(_buildApp(settings, profile));
     await tester.pumpAndSettle();
     return settings;
+  }
+
+  Future<UiSettings> pumpLandscape(WidgetTester tester) =>
+      pumpAt(tester, const Size(1200, 540));
+
+  /// Opens the settings page (D6: left category column + right content).
+  Future<void> openSettings(WidgetTester tester) async {
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('landscape main screen exposes the required layout anchors',
@@ -55,21 +65,32 @@ void main() {
     expect(find.text('下载管理'), findsOneWidget);
   });
 
-  testWidgets('glass bottom navigation switches to the settings page',
-      (tester) async {
+  testWidgets('settings page uses the two-column layout (D6)', (tester) async {
     await pumpLandscape(tester);
+    await openSettings(tester);
 
-    await tester.tap(find.text('设置'));
-    await tester.pumpAndSettle();
+    // Left category column.
+    expect(find.text('外观与主题'), findsWidgets);
+    expect(find.text('玻璃画质'), findsOneWidget);
+    expect(find.text('预览'), findsOneWidget);
+    expect(find.text('运行环境'), findsOneWidget);
+    expect(find.text('更多'), findsOneWidget);
 
+    // Right column starts on the appearance category.
     expect(find.text('主题模式'), findsOneWidget);
+
+    // Switching the category swaps the right column.
+    await tester.tap(find.text('玻璃画质'));
+    await tester.pumpAndSettle();
     expect(find.text('玻璃画质（低端降级验证）'), findsOneWidget);
+    expect(find.textContaining('玻璃层数'), findsOneWidget);
   });
 
   testWidgets('quality can be lowered from the settings page', (tester) async {
     final settings = await pumpLandscape(tester);
+    await openSettings(tester);
 
-    await tester.tap(find.text('设置'));
+    await tester.tap(find.text('玻璃画质'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text(GlassQuality.off.label));
@@ -83,9 +104,7 @@ void main() {
   testWidgets('theme mode and accent can be changed without errors',
       (tester) async {
     final settings = await pumpLandscape(tester);
-
-    await tester.tap(find.text('设置'));
-    await tester.pumpAndSettle();
+    await openSettings(tester);
 
     await tester.tap(find.text('深色'));
     await tester.pumpAndSettle();
@@ -103,5 +122,47 @@ void main() {
     expect(find.text('实例'), findsWidgets);
     expect(find.text('下载与插件'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget);
+  });
+
+  // L-group: the layout must survive the real 360 dp-tall landscape window and
+  // the tighter tiers below it. A RenderFlex overflow is reported through
+  // `FlutterError.onError`, so `takeException()` really does catch it.
+  group('no layout overflow', () {
+    const List<Size> sizes = <Size>[
+      Size(800, 360), // target device, landscape
+      Size(800, 300), // regular tier
+      Size(800, 220), // compact tier (content height < 152 dp)
+      Size(1280, 800), // roomy
+    ];
+
+    for (final Size size in sizes) {
+      testWidgets('main page at ${size.width.toInt()}x${size.height.toInt()}',
+          (tester) async {
+        await pumpAt(tester, size);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets(
+          'settings page at ${size.width.toInt()}x${size.height.toInt()}',
+          (tester) async {
+        await pumpAt(tester, size);
+        await openSettings(tester);
+        expect(tester.takeException(), isNull);
+
+        // Every category must render without overflowing at this size.
+        for (final String category in <String>[
+          '外观与主题',
+          '玻璃画质',
+          '预览',
+          '运行环境',
+          '更多',
+        ]) {
+          await tester.tap(find.text(category).first);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull,
+              reason: 'category "$category" at ${size.width}x${size.height}');
+        }
+      });
+    }
   });
 }

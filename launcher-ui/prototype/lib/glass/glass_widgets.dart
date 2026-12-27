@@ -2,14 +2,26 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../theme/glass_role.dart';
 import '../theme/glass_tokens.dart';
 import 'glass_engine.dart';
 import 'glass_quality.dart';
 
-/// Presentational glass surface.
+/// Presentational glass surface (design system v2, layered material).
 ///
 /// Hard rule: **no business logic** — callers pass plain children, callbacks
-/// and (optionally) an explicit [quality]. Nothing here reads app state.
+/// and (optionally) an explicit [quality] / [role].
+///
+/// Layer stack, bottom → top:
+///  1. outer shadow        (chrome / panel only, painted outside the clip)
+///  2. `BackdropFilter`    (chrome / panel only, and never on the Low tier)
+///  3. scrim               (card 0.10 / inner 0.16 — better text contrast)
+///  4. fill + side hairline
+///  5. foreground gradients: top highlight band → bottom inner shadow,
+///     plus the 135° specular streak on chrome / panel at Full or High
+///
+/// `card` and `inner` deliberately never create a `BackdropFilter`: nesting
+/// blur over blur is what produced the "plastic" look and wasted GPU.
 class GlassPanel extends StatelessWidget {
   const GlassPanel({
     super.key,
@@ -18,6 +30,7 @@ class GlassPanel extends StatelessWidget {
     this.radius,
     this.quality,
     this.tint,
+    this.role = GlassRole.panel,
   });
 
   final Widget child;
@@ -28,71 +41,161 @@ class GlassPanel extends StatelessWidget {
   /// Optional accent tint blended into the panel fill (e.g. primary buttons).
   final Color? tint;
 
+  final GlassRole role;
+
   @override
   Widget build(BuildContext context) {
-    final tokens = GlassTokens.of(context);
-    final effectiveQuality = quality ?? tokens.quality;
+    final base = GlassTokens.of(context);
+    final effectiveQuality = quality ?? base.quality;
+    final tokens = effectiveQuality == base.quality
+        ? base.withRole(role)
+        : GlassTokens.forRole(
+            brightness: base.brightness,
+            accent: base.accent,
+            quality: effectiveQuality,
+            role: role,
+          );
+
     final effectiveRadius = radius ?? tokens.panelRadius;
     final borderRadius = BorderRadius.circular(effectiveRadius);
-    final fill =
-        tint == null ? tokens.panelFill : Color.alphaBlend(tint!, tokens.panelFill);
+    final fill = tint == null
+        ? tokens.panelFill
+        : Color.alphaBlend(tint!, tokens.panelFill);
 
     final Widget content = Padding(padding: padding, child: child);
 
-    if (effectiveQuality == GlassQuality.off) {
-      return Container(
+    // 4 + 5: fill, hairline, foreground gradients.
+    Widget body = DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: borderRadius,
+        border: Border.all(color: tokens.borderColor, width: 1),
+      ),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
-          color: fill,
           borderRadius: borderRadius,
-          border: Border.all(color: tokens.borderColor),
+          gradient: _verticalGlassOverlay(tokens),
         ),
-        child: content,
+        child: tokens.specular.a > 0
+            ? DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: borderRadius,
+                  gradient: _specularOverlay(tokens),
+                ),
+                child: content,
+              )
+            : content,
+      ),
+    );
+
+    // 3: scrim under the fill.
+    if (tokens.scrim.a > 0) {
+      body = DecoratedBox(
+        decoration: BoxDecoration(
+          color: tokens.scrim,
+          borderRadius: borderRadius,
+        ),
+        child: body,
       );
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final boxSize = Size(
-          constraints.hasBoundedWidth ? constraints.maxWidth : 0,
-          constraints.hasBoundedHeight ? constraints.maxHeight : 0,
-        );
-        final dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1.0;
+    // 2: backdrop blur (+ refraction on chrome / panel at Full).
+    final bool needsBackdrop = role.createsBackdrop &&
+        effectiveQuality != GlassQuality.off &&
+        tokens.blurSigma > 0;
 
-        final blur = ui.ImageFilter.blur(
-          sigmaX: tokens.blurSigma,
-          sigmaY: tokens.blurSigma,
-          tileMode: TileMode.decal,
-        );
-        final refract = GlassEngine.instance.refraction(
-          tokens: tokens,
-          quality: effectiveQuality,
-          logicalBoxSize: boxSize,
-          devicePixelRatio: dpr,
-        );
-        final filter = refract == null
-            ? blur
-            : ui.ImageFilter.compose(inner: blur, outer: refract);
+    if (needsBackdrop) {
+      final blur = ui.ImageFilter.blur(
+        sigmaX: tokens.blurSigma,
+        sigmaY: tokens.blurSigma,
+        tileMode: TileMode.decal,
+      );
 
-        return ClipRRect(
-          borderRadius: borderRadius,
-          child: BackdropFilter(
-            filter: filter,
-            child: Container(
-              decoration: BoxDecoration(
-                color: fill,
-                borderRadius: borderRadius,
-                border: Border.all(color: tokens.borderColor),
-              ),
-              child: content,
-            ),
-          ),
-        );
-      },
+      // Capture the current layer stack: the builder below runs during layout,
+      // after `body` has been reassigned — closing over `body` directly would
+      // make the subtree reference itself.
+      final Widget filteredChild = body;
+
+      body = ClipRRect(
+        borderRadius: borderRadius,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final boxSize = Size(
+              constraints.hasBoundedWidth ? constraints.maxWidth : 0,
+              constraints.hasBoundedHeight ? constraints.maxHeight : 0,
+            );
+            final dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1.0;
+
+            final refract = GlassEngine.instance.refraction(
+              tokens: tokens,
+              quality: effectiveQuality,
+              logicalBoxSize: boxSize,
+              devicePixelRatio: dpr,
+              role: role,
+            );
+
+            // C11: refract the sharp backdrop first, then soften with blur.
+            // Needs a real-device A/B; reverting is a one-line change.
+            final filter = refract == null
+                ? blur
+                : ui.ImageFilter.compose(inner: refract, outer: blur);
+
+            return BackdropFilter(filter: filter, child: filteredChild);
+          },
+        ),
+      );
+    }
+
+    // 1: outer shadow, outside the clip so it is not cut off.
+    if (tokens.boxShadows.isEmpty) {
+      return body;
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: tokens.boxShadows,
+      ),
+      child: body,
     );
   }
 }
 
+/// Top highlight band (first 18 %) + bottom inner shadow (last 22 %).
+LinearGradient _verticalGlassOverlay(GlassTokens tokens) {
+  return LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: <Color>[
+      tokens.rimColor,
+      tokens.rimColor.withValues(alpha: 0),
+      tokens.innerShadow.withValues(alpha: 0),
+      tokens.innerShadow,
+    ],
+    stops: const <double>[0.0, 0.18, 0.78, 1.0],
+  );
+}
+
+/// 135° specular streak across the upper ~40 % of the slab.
+LinearGradient _specularOverlay(GlassTokens tokens) {
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: <Color>[
+      tokens.specular,
+      tokens.specular.withValues(alpha: 0),
+      tokens.specular.withValues(alpha: 0),
+    ],
+    stops: const <double>[0.0, 0.40, 1.0],
+  );
+}
+
 /// Glass pill button with an animated press scale.
+///
+/// Defaults to the [GlassRole.card] role: a button must not own a backdrop
+/// filter, otherwise a toolbar of pills would blow the ≤3 blurred regions
+/// budget.
 class GlassButton extends StatefulWidget {
   const GlassButton({
     super.key,
@@ -101,6 +204,7 @@ class GlassButton extends StatefulWidget {
     this.onTap,
     this.primary = false,
     this.quality,
+    this.role = GlassRole.card,
   });
 
   final String label;
@@ -108,6 +212,7 @@ class GlassButton extends StatefulWidget {
   final VoidCallback? onTap;
   final bool primary;
   final GlassQuality? quality;
+  final GlassRole role;
 
   @override
   State<GlassButton> createState() => _GlassButtonState();
@@ -119,10 +224,10 @@ class _GlassButtonState extends State<GlassButton> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final foreground = widget.primary ? scheme.onPrimary : scheme.onSurface;
-    final tint = widget.primary
-        ? scheme.primary.withValues(alpha: 0.60)
-        : null;
+    final accent = scheme.primary;
+    // C7: white-on-accent can be below 4.5:1 — pick by luminance instead.
+    final foreground = widget.primary ? colorOnAccent(accent) : scheme.onSurface;
+    final tint = widget.primary ? accent.withValues(alpha: 0.86) : null;
 
     return AnimatedScale(
       scale: _pressed ? 0.97 : 1.0,
@@ -136,7 +241,8 @@ class _GlassButtonState extends State<GlassButton> {
         onTap: widget.onTap,
         child: GlassPanel(
           quality: widget.quality,
-          radius: 999,
+          role: widget.role,
+          radius: GlassScale.rFull,
           tint: tint,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           child: Row(
@@ -144,7 +250,7 @@ class _GlassButtonState extends State<GlassButton> {
             children: <Widget>[
               if (widget.icon != null) ...<Widget>[
                 Icon(widget.icon, size: 20, color: foreground),
-                const SizedBox(width: 8),
+                const SizedBox(width: GlassScale.s2),
               ],
               Text(
                 widget.label,
@@ -193,7 +299,8 @@ class GlassBottomNav extends StatelessWidget {
 
     return GlassPanel(
       quality: quality,
-      radius: 28,
+      role: GlassRole.chrome,
+      radius: GlassScale.rXl,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -233,7 +340,8 @@ class _GlassNavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onSurface = Theme.of(context).colorScheme.onSurface;
-    final color = selected ? accent : onSurface.withValues(alpha: 0.72);
+    // C7: secondary text alpha 0.72 → 0.86.
+    final color = selected ? accent : onSurface.withValues(alpha: 0.86);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -245,13 +353,13 @@ class _GlassNavButton extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
           color: selected ? selectedFill : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(GlassScale.rFull),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Icon(item.icon, size: 20, color: color),
-            const SizedBox(width: 8),
+            const SizedBox(width: GlassScale.s2),
             Text(
               item.label,
               style: TextStyle(

@@ -19,11 +19,15 @@ enum GlassQuality {
 }
 
 extension GlassQualityX on GlassQuality {
+  /// Public label (decision D3): Full / High / Medium / Low.
+  ///
+  /// The enum names stay as they are (`off/lite/balanced/full`) to avoid a
+  /// wide rename with no behavioural value.
   String get label => switch (this) {
-        GlassQuality.off => '关闭（纯色）',
-        GlassQuality.lite => '轻量（模糊）',
-        GlassQuality.balanced => '均衡（模糊+高光）',
-        GlassQuality.full => '完整（折射 shader）',
+        GlassQuality.off => 'Low',
+        GlassQuality.lite => 'Medium',
+        GlassQuality.balanced => 'High',
+        GlassQuality.full => 'Full',
       };
 }
 
