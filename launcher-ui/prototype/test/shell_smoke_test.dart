@@ -39,6 +39,16 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final settings = UiSettings(quality: GlassQuality.lite);
+    // Layout failures (RenderFlex overflow) are reported through
+    // `FlutterError.onError`. Mirror every detail into the test log so the CI
+    // output names the offending widget chain, then hand it to the framework
+    // so `takeException()` still fails the test.
+    final FlutterExceptionHandler? previousOnError = FlutterError.onError;
+    FlutterError.onError = (FlutterErrorDetails details) {
+      debugPrint('LAYOUT-DIAG($logicalSize) >>> $details');
+      previousOnError?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = previousOnError);
     await tester.pumpWidget(_buildApp(settings, profile));
     await tester.pumpAndSettle();
     return settings;
