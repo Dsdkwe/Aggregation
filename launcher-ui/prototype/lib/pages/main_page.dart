@@ -77,13 +77,23 @@ class MainPage extends StatelessWidget {
         // L5: no ClipRect / no shrinkWrap / no text clipping — if a tier gets
         // the maths wrong the overflow stripes must stay visible.
         if (tier == LayoutTier.roomy) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              top,
-              const Spacer(),
-              bottom,
-            ],
+          // Pins the bottom cluster to the bottom edge, but stays overflow-proof:
+          // CI showed the natural content is 236 dp tall, so the 800x300 test
+          // window (220 dp of content box) overflowed by 16 dp with a plain
+          // Column + Spacer. IntrinsicHeight + minHeight keeps the
+          // spaceBetween behaviour while letting the column grow past the
+          // viewport (it scrolls instead of overflowing).
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[top, bottom],
+                ),
+              ),
+            ),
           );
         }
         return SingleChildScrollView(
