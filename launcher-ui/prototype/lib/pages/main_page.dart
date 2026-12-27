@@ -77,21 +77,21 @@ class MainPage extends StatelessWidget {
         // L5: no ClipRect / no shrinkWrap / no text clipping — if a tier gets
         // the maths wrong the overflow stripes must stay visible.
         if (tier == LayoutTier.roomy) {
-          // Pins the bottom cluster to the bottom edge, but stays overflow-proof:
-          // CI showed the natural content is 236 dp tall, so the 800x300 test
-          // window (220 dp of content box) overflowed by 16 dp with a plain
-          // Column + Spacer. IntrinsicHeight + minHeight keeps the
-          // spaceBetween behaviour while letting the column grow past the
-          // viewport (it scrolls instead of overflowing).
+          // Pins the bottom cluster to the bottom edge, but stays overflow-proof.
+          // CI log: natural content height is 236 dp, so the 800x300 test window
+          // (220 dp of content box) overflowed by 16 dp with a bare Column +
+          // Spacer. The minHeight box makes the column stretch to the viewport
+          // when it fits (spaceBetween then pins the bottom cluster) and grow to
+          // its natural height when it does not (the scroll view takes over).
+          // No IntrinsicHeight on purpose: GlassPanel contains a LayoutBuilder,
+          // which cannot report intrinsic dimensions.
           return SingleChildScrollView(
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: IntrinsicHeight(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: <Widget>[top, bottom],
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[top, bottom],
               ),
             ),
           );

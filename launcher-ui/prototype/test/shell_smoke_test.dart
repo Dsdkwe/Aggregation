@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aggregation_ui_prototype/glass/glass_quality.dart';
+import 'package:aggregation_ui_prototype/glass/glass_widgets.dart';
 import 'package:aggregation_ui_prototype/pages/home_shell.dart';
 import 'package:aggregation_ui_prototype/state/ui_settings.dart';
 import 'package:aggregation_ui_prototype/theme/app_theme.dart';
@@ -74,6 +75,19 @@ void main() {
     expect(find.text('全局设置'), findsOneWidget);
     expect(find.text('插件中心'), findsOneWidget);
     expect(find.text('下载管理'), findsOneWidget);
+  });
+
+  testWidgets('roomy tier still pins the bottom cluster to the bottom edge',
+      (tester) async {
+    // 1200x540 with no system insets: the content box ends at 540 - (52 nav +
+    // 8 gap + 8 above) = 472. The start button must sit on that edge, i.e. the
+    // minHeight box really does stretch the column instead of stacking both
+    // clusters at the top.
+    await pumpLandscape(tester);
+    final Rect button = tester.getRect(
+      find.widgetWithText(GlassButton, '开始游戏'),
+    );
+    expect(button.bottom, closeTo(472, 6));
   });
 
   testWidgets('settings page uses the two-column layout (D6)', (tester) async {
