@@ -43,7 +43,8 @@ void main() {
     // `FlutterError.onError`. Mirror every detail into the test log so the CI
     // output names the offending widget chain, then hand it to the framework
     // so `takeException()` still fails the test.
-    final FlutterExceptionHandler? previousOnError = FlutterError.onError;
+    final void Function(FlutterErrorDetails)? previousOnError =
+        FlutterError.onError;
     FlutterError.onError = (FlutterErrorDetails details) {
       debugPrint('LAYOUT-DIAG($logicalSize) >>> $details');
       previousOnError?.call(details);
