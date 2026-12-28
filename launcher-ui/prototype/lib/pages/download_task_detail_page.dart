@@ -51,7 +51,7 @@ class DownloadTaskDetailPage extends StatelessWidget {
     }
     await showGlassNotice(
       context,
-      title: '$action 未生效',
+      title: '$action未生效',
       message: manager.errorMessage ?? '$action 没有被下载引擎接受。',
     );
   }
