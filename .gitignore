@@ -36,3 +36,8 @@ __pycache__/
 # Local secret material (never commit)
 **/keystore.properties
 **/secrets.properties
+# Upload keystore base64 exports (never commit; values live in GitHub Secrets only)
+*.jks.b64
+*.keystore.b64
+*.b64
+**/aggregation-upload.jks*
