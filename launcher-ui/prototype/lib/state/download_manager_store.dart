@@ -131,7 +131,7 @@ class DownloadManagerStore extends ChangeNotifier {
     String? selectedSourceId,
   })  : _engine = engine,
         _tasks = <DownloadTask>[...?initialTasks],
-        _sources = <DownloadSource>[...?sources ?? candidateSources],
+        _sources = <DownloadSource>[...(sources ?? candidateSources)],
         _selectedSourceId = selectedSourceId ?? candidateSources.first.id;
 
   /// Built-in candidate sources. None of them has been verified.
