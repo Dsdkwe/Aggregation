@@ -1,0 +1,261 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/minecraft_instance.dart';
+
+/// Persistence backend for the instance list.
+///
+/// Contract: **never throws** — a launcher must survive a missing directory or
+/// a read-only filesystem and simply fall back to memory-only mode.
+abstract class InstanceStorage {
+  /// Raw JSON, or null when nothing has been stored yet.
+  Future<String?> read();
+
+  /// Returns false when the write did not land.
+  Future<bool> write(String data);
+}
+
+/// App-private JSON file. No plugin dependency (`dart:io` only), so the
+/// prototype can keep its "no third-party runtime" property.
+///
+/// The path is the Flutter Android app-private dir for
+/// `com.dsdkwe.aggregation` (the package id from decision D1). It has **not
+/// been verified on a real device yet** — when it is wrong, [write] returns
+/// false and the store stays in memory-only mode, which the UI surfaces.
+class FileInstanceStorage implements InstanceStorage {
+  FileInstanceStorage({this.path = defaultPath});
+
+  static const String defaultPath =
+      '/data/user/0/com.dsdkwe.aggregation/files/aggregation_ui/instances.json';
+
+  final String path;
+
+  @override
+  Future<String?> read() async {
+    try {
+      final File file = File(path);
+      if (!await file.exists()) {
+        return null;
+      }
+      return await file.readAsString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> write(String data) async {
+    try {
+      final File file = File(path);
+      await file.parent.create(recursive: true);
+      await file.writeAsString(data, flush: true);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+/// The launcher's instance list + which one is selected.
+///
+/// ROUND3 stage 1 scope: create / rename / delete / select / edit per-instance
+/// configuration. It does **not** scan the game directory and does not launch
+/// anything — those layers are not wired yet and the UI says so.
+class InstanceStore extends ChangeNotifier {
+  InstanceStore({List<MinecraftInstance>? initial, this.storage}) {
+    _instances = <MinecraftInstance>[...?initial];
+    _selectedId = _instances.isEmpty ? null : _instances.first.id;
+  }
+
+  /// A brand-new install: one empty instance so the main page has something to
+  /// point at. Its version fields are empty → the UI shows "未选择版本".
+  factory InstanceStore.seeded({InstanceStorage? storage}) {
+    return InstanceStore(
+      storage: storage,
+      initial: const <MinecraftInstance>[
+        MinecraftInstance(id: 'default', name: '默认实例'),
+      ],
+    );
+  }
+
+  final InstanceStorage? storage;
+
+  List<MinecraftInstance> _instances = <MinecraftInstance>[];
+  String? _selectedId;
+  int _seq = 0;
+  bool _writeFailed = false;
+
+  List<MinecraftInstance> get instances =>
+      List<MinecraftInstance>.unmodifiable(_instances);
+
+  bool get isEmpty => _instances.isEmpty;
+
+  String? get selectedId => _selectedId;
+
+  /// The selected instance, falling back to the first one.
+  MinecraftInstance? get selected {
+    for (final MinecraftInstance instance in _instances) {
+      if (instance.id == _selectedId) {
+        return instance;
+      }
+    }
+    return _instances.isEmpty ? null : _instances.first;
+  }
+
+  /// True when a [storage] is attached and the last write did not fail.
+  /// When false the UI must state that changes are memory-only.
+  bool get persistenceAvailable => storage != null && !_writeFailed;
+
+  void select(String id) {
+    if (_selectedId == id) {
+      return;
+    }
+    if (!_instances.any((MinecraftInstance i) => i.id == id)) {
+      return;
+    }
+    _selectedId = id;
+    _afterChange();
+  }
+
+  MinecraftInstance create({String? name, String? minecraftVersion}) {
+    final String id =
+        'inst-${DateTime.now().microsecondsSinceEpoch}-${_seq++}';
+    final String trimmed = (name ?? '').trim();
+    final MinecraftInstance instance = MinecraftInstance(
+      id: id,
+      name: trimmed.isEmpty ? '新实例' : trimmed,
+      minecraftVersion: (minecraftVersion ?? '').trim(),
+    );
+    _instances = <MinecraftInstance>[..._instances, instance];
+    _selectedId = id;
+    _afterChange();
+    return instance;
+  }
+
+  /// Replaces the instance with the same id. Returns false when it is gone.
+  bool update(MinecraftInstance instance) {
+    final int index =
+        _instances.indexWhere((MinecraftInstance i) => i.id == instance.id);
+    if (index < 0) {
+      return false;
+    }
+    _instances = <MinecraftInstance>[..._instances]..[index] = instance;
+    _afterChange();
+    return true;
+  }
+
+  bool rename(String id, String name) {
+    final String trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      return false;
+    }
+    final MinecraftInstance? current = _byId(id);
+    if (current == null) {
+      return false;
+    }
+    return update(current.copyWith(name: trimmed));
+  }
+
+  bool delete(String id) {
+    final int index = _instances.indexWhere((MinecraftInstance i) => i.id == id);
+    if (index < 0) {
+      return false;
+    }
+    _instances = <MinecraftInstance>[..._instances]..removeAt(index);
+    if (_selectedId == id) {
+      _selectedId = _instances.isEmpty ? null : _instances.first.id;
+    }
+    _afterChange();
+    return true;
+  }
+
+  MinecraftInstance? byId(String id) => _byId(id);
+
+  MinecraftInstance? _byId(String id) {
+    for (final MinecraftInstance instance in _instances) {
+      if (instance.id == id) {
+        return instance;
+      }
+    }
+    return null;
+  }
+
+  // ── persistence ────────────────────────────────────────────────────────
+
+  /// Reads the stored list. Never throws: a corrupt file leaves the current
+  /// state untouched (and the app still works in memory-only mode).
+  Future<void> restore() async {
+    final InstanceStorage? storage = this.storage;
+    if (storage == null) {
+      return;
+    }
+    final String? raw = await storage.read();
+    if (raw == null || raw.trim().isEmpty) {
+      return;
+    }
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) {
+        return;
+      }
+      final Object? list = decoded['instances'];
+      if (list is! List) {
+        return;
+      }
+      final List<MinecraftInstance> restored = <MinecraftInstance>[];
+      for (final Object? entry in list) {
+        if (entry is Map) {
+          final MinecraftInstance instance =
+              MinecraftInstance.fromJson(Map<String, dynamic>.from(entry));
+          if (instance.id.isNotEmpty) {
+            restored.add(instance);
+          }
+        }
+      }
+      if (restored.isEmpty) {
+        return;
+      }
+      _instances = restored;
+      final Object? selected = decoded['selectedId'];
+      _selectedId = restored.any((MinecraftInstance i) => i.id == selected)
+          ? selected as String
+          : restored.first.id;
+      notifyListeners();
+    } catch (_) {
+      // Corrupt JSON: keep whatever is in memory.
+    }
+  }
+
+  String encode() => jsonEncode(<String, dynamic>{
+        'schema': 1,
+        'selectedId': _selectedId,
+        'instances': <Map<String, dynamic>>[
+          for (final MinecraftInstance instance in _instances) instance.toJson(),
+        ],
+      });
+
+  void _afterChange() {
+    notifyListeners();
+    _persist();
+  }
+
+  void _persist() {
+    final InstanceStorage? storage = this.storage;
+    if (storage == null) {
+      return;
+    }
+    storage.write(encode()).then((bool ok) {
+      if (!ok && !_writeFailed) {
+        _writeFailed = true;
+        notifyListeners();
+      }
+    }).catchError((Object _) {
+      if (!_writeFailed) {
+        _writeFailed = true;
+        notifyListeners();
+      }
+    });
+  }
+}

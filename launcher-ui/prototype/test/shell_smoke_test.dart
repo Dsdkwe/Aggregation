@@ -4,10 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aggregation_ui_prototype/glass/glass_quality.dart';
 import 'package:aggregation_ui_prototype/glass/glass_widgets.dart';
 import 'package:aggregation_ui_prototype/pages/home_shell.dart';
+import 'package:aggregation_ui_prototype/pages/instance_list_page.dart';
+import 'package:aggregation_ui_prototype/state/instance_store.dart';
 import 'package:aggregation_ui_prototype/state/ui_settings.dart';
 import 'package:aggregation_ui_prototype/theme/app_theme.dart';
 
-Widget _buildApp(UiSettings settings, DeviceProfile profile) {
+import 'support/fake_instance_storage.dart';
+
+Widget _buildApp(
+  UiSettings settings,
+  DeviceProfile profile,
+  InstanceStore store,
+) {
   return AnimatedBuilder(
     animation: settings,
     builder: (context, _) {
@@ -23,7 +31,7 @@ Widget _buildApp(UiSettings settings, DeviceProfile profile) {
           accent: settings.accent,
           quality: settings.quality,
         ),
-        home: HomeShell(settings: settings, profile: profile),
+        home: HomeShell(settings: settings, profile: profile, store: store),
       );
     },
   );
@@ -33,7 +41,11 @@ void main() {
   const profile = DeviceProfile(cores: 8, ramMb: 12000, source: 'test');
 
   /// Pumps the shell at a given **logical** size (dpr is pinned to 2.0).
-  Future<UiSettings> pumpAt(WidgetTester tester, Size logicalSize) async {
+  Future<UiSettings> pumpAt(
+    WidgetTester tester,
+    Size logicalSize, {
+    InstanceStore? store,
+  }) async {
     tester.view.physicalSize = logicalSize * 2.0;
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -51,7 +63,13 @@ void main() {
       previousOnError?.call(details);
     };
     addTearDown(() => FlutterError.onError = previousOnError);
-    await tester.pumpWidget(_buildApp(settings, profile));
+    await tester.pumpWidget(
+      _buildApp(
+        settings,
+        profile,
+        store ?? InstanceStore.seeded(storage: FakeInstanceStorage()),
+      ),
+    );
     await tester.pumpAndSettle();
     return settings;
   }
@@ -149,6 +167,33 @@ void main() {
     expect(find.text('设置'), findsOneWidget);
   });
 
+  // ROUND3: the instance tab is no longer a placeholder — it lists the store
+  // contents and states that nothing is scanned or launched yet.
+  testWidgets('instance tab lists the local store and marks what is unwired',
+      (tester) async {
+    await pumpLandscape(tester);
+    await tester.tap(find.text('实例'));
+    await tester.pumpAndSettle();
+
+    final Finder page = find.byType(InstanceListPage);
+    expect(page, findsOneWidget);
+    expect(
+      find.descendant(of: page, matching: find.text('实例列表')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: page,
+        matching: find.textContaining('未扫描磁盘'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: page, matching: find.text('默认实例')),
+      findsOneWidget,
+    );
+  });
+
   // L-group: the layout must survive the real 360 dp-tall landscape window and
   // the tighter tiers below it. A RenderFlex overflow is reported through
   // `FlutterError.onError`, so `takeException()` really does catch it.
@@ -187,6 +232,37 @@ void main() {
           expect(tester.takeException(), isNull,
               reason: 'category "$category" at ${size.width}x${size.height}');
         }
+      });
+
+      // ROUND3: the instance tab (store-backed, 4 action buttons per row) and
+      // the per-instance settings page must also survive the tight tiers.
+      testWidgets(
+          'instance pages at ${size.width.toInt()}x${size.height.toInt()}',
+          (tester) async {
+        final InstanceStore store =
+            InstanceStore.seeded(storage: FakeInstanceStorage());
+        store.create(name: '生存存档');
+        store.create(name: '一个非常非常长的实例名称用于验证省略号与按钮布局');
+        await pumpAt(tester, size, store: store);
+        await tester.tap(find.text('实例'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull,
+            reason: 'instance list at ${size.width}x${size.height}');
+
+        final Finder openButton = find
+            .descendant(
+              of: find.byType(InstanceListPage),
+              matching: find.widgetWithText(GlassButton, '设置'),
+            )
+            .first;
+        // In the compact tier the first row can sit below the fold: scroll it
+        // into view before tapping (the list owns a SingleChildScrollView).
+        await tester.ensureVisible(openButton);
+        await tester.pumpAndSettle();
+        await tester.tap(openButton);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull,
+            reason: 'instance settings at ${size.width}x${size.height}');
       });
     }
   });
