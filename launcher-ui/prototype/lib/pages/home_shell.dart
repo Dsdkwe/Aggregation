@@ -4,9 +4,9 @@ import '../glass/glass_quality.dart';
 import '../glass/glass_widgets.dart';
 import '../state/instance_store.dart';
 import '../state/ui_settings.dart';
-import '../theme/glass_role.dart';
 import '../theme/layout_metrics.dart';
 import '../widgets/glass_page_background.dart';
+import 'download_manager_page.dart';
 import 'instance_list_page.dart';
 import 'main_page.dart';
 import 'settings_page.dart';
@@ -74,11 +74,10 @@ class _HomeShellState extends State<HomeShell> {
         onOpenDownloads: () => setState(() => _index = 2),
       ),
       InstanceListPage(store: _store),
-      const _PlaceholderPage(
-        title: '下载与插件',
-        note: '未接入：版本下载、资源/模组安装、队列与进度均未实现。'
-            '这里不会显示任何伪造的下载进度。',
-      ),
+      // ROUND3 stage 2: the tab is a real page now — task list, task detail,
+      // entry points and download sources. The engine itself is NOT wired, so
+      // the page states that instead of showing a fake progress bar.
+      DownloadManagerPage(instances: _store),
       SettingsPage(settings: widget.settings, profile: widget.profile),
     ];
 
@@ -105,33 +104,6 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PlaceholderPage extends StatelessWidget {
-  const _PlaceholderPage({required this.title, required this.note});
-
-  final String title;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      child: GlassPanel(
-        role: GlassRole.panel,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(note),
-          ],
-        ),
       ),
     );
   }

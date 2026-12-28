@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aggregation_ui_prototype/glass/glass_quality.dart';
 import 'package:aggregation_ui_prototype/glass/glass_widgets.dart';
+import 'package:aggregation_ui_prototype/pages/download_manager_page.dart';
 import 'package:aggregation_ui_prototype/pages/home_shell.dart';
 import 'package:aggregation_ui_prototype/pages/instance_list_page.dart';
 import 'package:aggregation_ui_prototype/pages/version_management_page.dart';
@@ -297,6 +298,47 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull,
             reason: 'version detail at ${size.width}x${size.height}');
+      });
+    }
+  });
+
+  group('download tab at four sizes', () {
+    const List<Size> sizes = <Size>[
+      Size(800, 360),
+      Size(800, 300),
+      Size(800, 220),
+      Size(1280, 800),
+    ];
+    for (final Size size in sizes) {
+      testWidgets(
+          'download tab at ${size.width.toInt()}x${size.height.toInt()}',
+          (tester) async {
+        await pumpAt(tester, size);
+        await tester.tap(find.text('下载与插件'));
+        await tester.pumpAndSettle();
+        expect(find.byType(DownloadManagerPage), findsOneWidget);
+        expect(tester.takeException(), isNull,
+            reason: 'download tab at ${size.width}x${size.height}');
+        final Finder openEntry = find
+            .descendant(
+              of: find.byType(DownloadManagerPage),
+              matching: find.widgetWithText(GlassButton, 'Minecraft 核心 1.21.4'),
+            )
+            .first;
+        await tester.ensureVisible(openEntry);
+        await tester.pumpAndSettle();
+        await tester.tap(openEntry);
+        await tester.pumpAndSettle();
+        expect(find.text('未接入下载引擎'), findsOneWidget);
+        expect(tester.takeException(), isNull,
+            reason: 'download dialog at ${size.width}x${size.height}');
+        final Finder dismiss =
+            find.widgetWithText(GlassButton, '知道了');
+        await tester.ensureVisible(dismiss);
+        await tester.pumpAndSettle();
+        await tester.tap(dismiss);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
       });
     }
   });
