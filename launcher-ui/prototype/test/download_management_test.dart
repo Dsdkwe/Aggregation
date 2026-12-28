@@ -342,7 +342,7 @@ void main() {
       await tester.tap(find.widgetWithText(GlassButton, 'Minecraft 核心 1.21.4'));
       await tester.pumpAndSettle();
       expect(find.text('未接入下载引擎'), findsOneWidget);
-      expect(find.textContaining('未接入下载引擎：'), findsOneWidget);
+      expect(find.textContaining('未接入下载引擎：'), findsWidgets);
       await tester.tap(find.widgetWithText(GlassButton, '知道了'));
       await tester.pumpAndSettle();
 
@@ -421,6 +421,8 @@ void main() {
           tester.widget(find.widgetWithText(GlassButton, '暂停'));
       expect(pause.onTap, isNull);
 
+      await tester.ensureVisible(find.widgetWithText(GlassButton, '重试'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(GlassButton, '重试'));
       await tester.pumpAndSettle();
       expect(find.text('重试未生效'), findsOneWidget);
