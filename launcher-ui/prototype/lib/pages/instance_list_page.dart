@@ -7,6 +7,7 @@ import '../theme/glass_role.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/glass_feedback.dart';
 import 'instance_settings_page.dart';
+import 'version_management_page.dart';
 
 /// Instance tab for ROUND3 stage 1.
 ///
@@ -102,6 +103,15 @@ class InstanceListPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: GlassScale.s2),
+                    GlassButton(
+                      label: '版本管理',
+                      icon: Icons.layers_outlined,
+                      onTap: () => VersionManagementPage.open(
+                        context,
+                        store: store,
+                      ),
+                    ),
+                    const SizedBox(width: GlassScale.s1),
                     GlassButton(
                       label: '新建实例',
                       icon: Icons.add,

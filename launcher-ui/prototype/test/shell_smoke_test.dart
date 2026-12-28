@@ -5,6 +5,7 @@ import 'package:aggregation_ui_prototype/glass/glass_quality.dart';
 import 'package:aggregation_ui_prototype/glass/glass_widgets.dart';
 import 'package:aggregation_ui_prototype/pages/home_shell.dart';
 import 'package:aggregation_ui_prototype/pages/instance_list_page.dart';
+import 'package:aggregation_ui_prototype/pages/version_management_page.dart';
 import 'package:aggregation_ui_prototype/state/instance_store.dart';
 import 'package:aggregation_ui_prototype/state/ui_settings.dart';
 import 'package:aggregation_ui_prototype/theme/app_theme.dart';
@@ -263,6 +264,39 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull,
             reason: 'instance settings at ${size.width}x${size.height}');
+      });
+      // ROUND3 stage 2: the version management page (type chips + candidate
+      // rows + loader block) and the version detail page must also survive.
+      testWidgets(
+          'version pages at ${size.width.toInt()}x${size.height.toInt()}',
+          (tester) async {
+        await pumpAt(tester, size);
+        await tester.tap(find.text('实例'));
+        await tester.pumpAndSettle();
+        final Finder openVersions = find
+            .descendant(
+              of: find.byType(InstanceListPage),
+              matching: find.widgetWithText(GlassButton, '版本管理'),
+            )
+            .first;
+        await tester.ensureVisible(openVersions);
+        await tester.pumpAndSettle();
+        await tester.tap(openVersions);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull,
+            reason: 'version list at ${size.width}x${size.height}');
+        final Finder detailButton = find
+            .descendant(
+              of: find.byType(VersionManagementPage),
+              matching: find.widgetWithText(GlassButton, '详情'),
+            )
+            .first;
+        await tester.ensureVisible(detailButton);
+        await tester.pumpAndSettle();
+        await tester.tap(detailButton);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull,
+            reason: 'version detail at ${size.width}x${size.height}');
       });
     }
   });

@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-
+import 'mc_version.dart';
 import 'minecraft_instance.dart';
 
 /// Built-in candidate entries for the ROUND3 stage-1 pickers.
@@ -25,6 +25,51 @@ class VersionCatalog {
     '1.16.5',
     '1.12.2',
   ];
+
+  /// ROUND3 stage 2: the same candidates with a type attached, plus a few
+  /// snapshot / legacy labels so the version management page has something to
+  /// filter.
+  ///
+  /// Same disclaimer as [minecraftVersions]: these are **candidate labels**,
+  /// not a fetched `version_manifest_v2.json`. No release dates are stored.
+  /// The release entries mirror [minecraftVersions] one to one (unit tested).
+  static const List<McVersionEntry> versionEntries = <McVersionEntry>[
+    McVersionEntry('1.21.4', McVersionType.release),
+    McVersionEntry('1.21.1', McVersionType.release),
+    McVersionEntry('1.21', McVersionType.release),
+    McVersionEntry('1.20.6', McVersionType.release),
+    McVersionEntry('1.20.4', McVersionType.release),
+    McVersionEntry('1.20.1', McVersionType.release),
+    McVersionEntry('1.19.4', McVersionType.release),
+    McVersionEntry('1.18.2', McVersionType.release),
+    McVersionEntry('1.16.5', McVersionType.release),
+    McVersionEntry('1.12.2', McVersionType.release),
+    McVersionEntry('24w33a', McVersionType.snapshot),
+    McVersionEntry('24w14a', McVersionType.snapshot),
+    McVersionEntry('23w31a', McVersionType.snapshot),
+    McVersionEntry('1.8.9', McVersionType.legacy),
+    McVersionEntry('1.7.10', McVersionType.legacy),
+  ];
+
+  /// Entries filtered by type; `null` means "全部".
+  static List<McVersionEntry> entriesOfType(McVersionType? type) {
+    if (type == null) {
+      return versionEntries;
+    }
+    return versionEntries
+        .where((McVersionEntry entry) => entry.type == type)
+        .toList(growable: false);
+  }
+
+  /// Looks up a built-in entry by its Minecraft version id.
+  static McVersionEntry? entryById(String id) {
+    for (final McVersionEntry entry in versionEntries) {
+      if (entry.id == id) {
+        return entry;
+      }
+    }
+    return null;
+  }
 
   /// Loader versions offered per loader. Only a couple of common entries, again
   /// as *candidate labels* rather than verified artifacts.
