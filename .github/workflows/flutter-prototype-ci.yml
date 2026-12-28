@@ -133,15 +133,18 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --debug --target-platform android-arm64
-      # 静态验证：成品 APK 的包名必须是 com.dsdkwe.aggregation，v2 证书 SHA256 记录下来。
-      # 首次跑没有历史指纹可比（--expect-cert 留空）；之后可把第一次的 cert_sha256
-      # 写进本文件作为回归基线。
+      # 静态验证：成品 APK 的包名必须是 com.dsdkwe.aggregation，v2 证书 SHA256 必须等于签名基线。
+      # 基线来源：首次真实构建 run 52307928730（commit 5df9232）的输出 cert_sha256。
+      # 只记录证书公钥指纹（公开信息），私钥与口令永远只在 GitHub Secrets 里。
       - name: Verify APK identity (package id + v2 signing certificate)
+        env:
+          SIGNING_CERT_SHA256_BASELINE: c33d0a0b97bfdd07928819439c0ae570bba6910809a2edf995f4afbdc7f69181
         run: |
           APK=build/app/outputs/flutter-apk/app-debug.apk
           ls -l "$APK"
           python3 tools/verify_apk_identity.py "$APK" \
             --package com.dsdkwe.aggregation \
+            --expect-cert "$SIGNING_CERT_SHA256_BASELINE" \
             --write-cert build-info/cert-sha256.txt \
             | tee build-info/identity-check.txt
       - name: Write BUILD_INFO.txt
