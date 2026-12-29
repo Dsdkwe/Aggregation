@@ -102,6 +102,9 @@ class JavaRuntime {
   /// Runtime home directory (the folder that holds `release` / `bin` / `lib`).
   final String homePath;
 
+  /// Health of this runtime, decided by the scanner's real file checks.
+  final JavaRuntimeStatus status;
+
   /// Raw `JAVA_VERSION` (e.g. `17.0.10`, `1.8.0_392`); empty when unreadable.
   final String javaVersion;
 

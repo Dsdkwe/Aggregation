@@ -211,7 +211,7 @@ class JavaCompatibilityChecker {
     }
     final int? major = int.tryParse(parts[0]);
     final int? minor = int.tryParse(parts[1]);
-    if (major != 1 || minor == null) {
+    if (major == null || minor == null || major != 1) {
       return null;
     }
     final int patch = parts.length > 2 ? (int.tryParse(parts[2]) ?? 0) : 0;
