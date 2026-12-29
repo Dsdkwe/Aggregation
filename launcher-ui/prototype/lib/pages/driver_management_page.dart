@@ -255,14 +255,19 @@ class _DriverManagementPageState extends State<DriverManagementPage> {
         SettingsNote('当前绑定：${current.summary}'),
         if (!current.isSystem) ...<Widget>[
           const SizedBox(height: GlassScale.s2),
-          CheckboxListTile(
-            key: const Key('driver-license-ack'),
-            value: current.licenseAcknowledged,
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: const Text('我已阅读该驱动的许可证与来源说明'),
-            onChanged: (bool? value) => _apply(
-              current.copyWith(licenseAcknowledged: value ?? false),
+          // Own transparent Material ancestor: the glass panel paints through
+          // a colored DecoratedBox, which would hide ListTile ink splashes.
+          Material(
+            type: MaterialType.transparency,
+            child: CheckboxListTile(
+              key: const Key('driver-license-ack'),
+              value: current.licenseAcknowledged,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('我已阅读该驱动的许可证与来源说明'),
+              onChanged: (bool? value) => _apply(
+                current.copyWith(licenseAcknowledged: value ?? false),
+              ),
             ),
           ),
         ],

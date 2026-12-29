@@ -1096,6 +1096,15 @@ void main() {
       expect(report.notes.single, contains('探测失败'));
       expect(store.lastError, startsWith('驱动扫描失败：'));
       expect(store.verdictGlobal(), DriverBindVerdict.unverified);
+      // Default global binding is 「跟随系统驱动」, so the rule engine stops at
+      // the system-binding branch and reports nothing else.
+      expect(store.validateGlobal().issues.map((DriverIssue i) => i.code),
+          <String>[DriverRuleEngine.codeBindingSystem]);
+      // Once a driver is actually bound, the missing scan result does surface.
+      store.setGlobal(const DriverBinding(
+        driverId: 'clean',
+        licenseAcknowledged: true,
+      ));
       expect(store.validateGlobal().issues.map((DriverIssue i) => i.code),
           contains(DriverRuleEngine.codeScanMissing));
     });
@@ -1135,7 +1144,8 @@ void main() {
       await _pumpPage(tester, store);
       expect(find.text('未接入驱动加载与替换'), findsOneWidget);
       expect(find.textContaining('设备级探测能力：无'), findsOneWidget);
-      expect(find.textContaining('当前绑定：跟随系统驱动（不替换）'), findsOneWidget);
+      // Shown twice on purpose: header summary and the binding section.
+      expect(find.textContaining('当前绑定：跟随系统驱动（不替换）'), findsNWidgets(2));
       expect(find.textContaining('绑定判定：'), findsOneWidget);
       expect(find.textContaining('未加载，未生效'), findsNothing);
       expect(find.textContaining('未传入实例列表'), findsOneWidget);
