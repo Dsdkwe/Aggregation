@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../glass/glass_quality.dart';
 import '../glass/glass_widgets.dart';
+import '../state/global_settings_store.dart';
 import '../state/instance_store.dart';
 import '../state/ui_settings.dart';
 import '../theme/layout_metrics.dart';
@@ -23,6 +24,7 @@ class HomeShell extends StatefulWidget {
     required this.settings,
     required this.profile,
     this.store,
+    this.globalSettings,
   });
 
   final UiSettings settings;
@@ -31,6 +33,9 @@ class HomeShell extends StatefulWidget {
   /// ROUND3: the instance store. When omitted the shell keeps a memory-only
   /// seeded store so the frozen ROUND2 widget tests keep working unchanged.
   final InstanceStore? store;
+
+  /// ROUND3 stage 3: global settings store. Omitted → memory-only fallback.
+  final GlobalSettingsStore? globalSettings;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -41,6 +46,16 @@ class _HomeShellState extends State<HomeShell> {
 
   /// Owned fallback store (only created when the caller passes none).
   InstanceStore? _fallbackStore;
+
+  GlobalSettingsStore? _fallbackGlobalSettings;
+
+  GlobalSettingsStore get _globalSettings {
+    final GlobalSettingsStore? provided = widget.globalSettings;
+    if (provided != null) {
+      return provided;
+    }
+    return _fallbackGlobalSettings ??= GlobalSettingsStore();
+  }
 
   InstanceStore get _store {
     final InstanceStore? provided = widget.store;
@@ -53,6 +68,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _fallbackStore?.dispose();
+    _fallbackGlobalSettings?.dispose();
     super.dispose();
   }
 
@@ -78,7 +94,11 @@ class _HomeShellState extends State<HomeShell> {
       // entry points and download sources. The engine itself is NOT wired, so
       // the page states that instead of showing a fake progress bar.
       DownloadManagerPage(instances: _store),
-      SettingsPage(settings: widget.settings, profile: widget.profile),
+      SettingsPage(
+        settings: widget.settings,
+        profile: widget.profile,
+        globalSettings: _globalSettings,
+      ),
     ];
 
     return Scaffold(

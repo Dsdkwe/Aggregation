@@ -3,21 +3,26 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:aggregation_ui_prototype/glass/glass_quality.dart';
 import 'package:aggregation_ui_prototype/glass/glass_widgets.dart';
+import 'package:aggregation_ui_prototype/models/global_settings.dart';
 import 'package:aggregation_ui_prototype/pages/download_manager_page.dart';
 import 'package:aggregation_ui_prototype/pages/home_shell.dart';
 import 'package:aggregation_ui_prototype/pages/instance_list_page.dart';
+import 'package:aggregation_ui_prototype/pages/settings_page.dart';
 import 'package:aggregation_ui_prototype/pages/version_management_page.dart';
+import 'package:aggregation_ui_prototype/state/global_settings_store.dart';
 import 'package:aggregation_ui_prototype/state/instance_store.dart';
 import 'package:aggregation_ui_prototype/state/ui_settings.dart';
 import 'package:aggregation_ui_prototype/theme/app_theme.dart';
+import 'package:aggregation_ui_prototype/widgets/settings_widgets.dart';
 
 import 'support/fake_instance_storage.dart';
 
 Widget _buildApp(
   UiSettings settings,
   DeviceProfile profile,
-  InstanceStore store,
-) {
+  InstanceStore store, {
+  GlobalSettingsStore? globalSettings,
+}) {
   return AnimatedBuilder(
     animation: settings,
     builder: (context, _) {
@@ -33,7 +38,12 @@ Widget _buildApp(
           accent: settings.accent,
           quality: settings.quality,
         ),
-        home: HomeShell(settings: settings, profile: profile, store: store),
+        home: HomeShell(
+          settings: settings,
+          profile: profile,
+          store: store,
+          globalSettings: globalSettings,
+        ),
       );
     },
   );
@@ -47,6 +57,7 @@ void main() {
     WidgetTester tester,
     Size logicalSize, {
     InstanceStore? store,
+    GlobalSettingsStore? globalSettings,
   }) async {
     tester.view.physicalSize = logicalSize * 2.0;
     tester.view.devicePixelRatio = 2.0;
@@ -70,6 +81,7 @@ void main() {
         settings,
         profile,
         store ?? InstanceStore.seeded(storage: FakeInstanceStorage()),
+        globalSettings: globalSettings,
       ),
     );
     await tester.pumpAndSettle();
@@ -82,6 +94,20 @@ void main() {
   /// Opens the settings page (D6: left category column + right content).
   Future<void> openSettings(WidgetTester tester) async {
     await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+  }
+
+  /// Taps one of the 13 left-column categories by its stable key. In the tight
+  /// tiers the tile can sit below the fold, so scroll it into view first.
+  Future<void> tapCategory(
+    WidgetTester tester,
+    GlobalSettingsCategory category,
+  ) async {
+    final Finder tile = find.byKey(SettingsPage.categoryKey(category));
+    expect(tile, findsOneWidget, reason: '缺少分类 ' + category.label);
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
     await tester.pumpAndSettle();
   }
 
@@ -110,35 +136,68 @@ void main() {
     expect(button.bottom, closeTo(472, 6));
   });
 
-  testWidgets('settings page uses the two-column layout (D6)', (tester) async {
+  // ROUND3 stage 3: the settings page now lists the 13 required categories.
+  testWidgets('settings page exposes all 13 categories (D6 two-column)',
+      (tester) async {
     await pumpLandscape(tester);
     await openSettings(tester);
 
-    // Left category column.
-    expect(find.text('外观与主题'), findsWidgets);
-    expect(find.text('玻璃画质'), findsOneWidget);
-    expect(find.text('预览'), findsOneWidget);
-    expect(find.text('运行环境'), findsOneWidget);
-    expect(find.text('更多'), findsOneWidget);
+    expect(GlobalSettingsCategory.values.length, 13);
+    for (final GlobalSettingsCategory category
+        in GlobalSettingsCategory.values) {
+      expect(
+        find.byKey(SettingsPage.categoryKey(category)),
+        findsOneWidget,
+        reason: 'left column is missing ' + category.label,
+      );
+    }
 
-    // Right column starts on the appearance category.
+    // Right column starts on the appearance category (the only wired one).
     expect(find.text('主题模式'), findsOneWidget);
+    expect(
+      find.text('玻璃画质（低端降级验证）'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('玻璃层数'), findsOneWidget);
 
     // Switching the category swaps the right column.
-    await tester.tap(find.text('玻璃画质'));
-    await tester.pumpAndSettle();
-    expect(find.text('玻璃画质（低端降级验证）'), findsOneWidget);
-    expect(find.textContaining('玻璃层数'), findsOneWidget);
+    await tapCategory(tester, GlobalSettingsCategory.graphics);
+    expect(
+      find.textContaining('未接入任何图形后端切换'),
+      findsOneWidget,
+    );
+    expect(find.text('主题模式'), findsNothing);
+  });
+
+  // ROUND3 stage 3: only 外观与主题 is wired; the other 12 groups are
+  // local configuration only and must say 未接入 out loud.
+  testWidgets('every unwired category carries the badge', (tester) async {
+    await pumpLandscape(tester);
+    await openSettings(tester);
+
+    for (final GlobalSettingsCategory category
+        in GlobalSettingsCategory.values) {
+      await tapCategory(tester, category);
+      final int badges = tester.widgetList(find.byType(UnwiredBadge)).length;
+      if (category.wired) {
+        expect(badges, 0,
+            reason: category.label + ' is wired, no badge expected');
+      } else {
+        expect(badges, greaterThanOrEqualTo(1),
+            reason: category.label + ' must be labelled 未接入');
+      }
+    }
   });
 
   testWidgets('quality can be lowered from the settings page', (tester) async {
     final settings = await pumpLandscape(tester);
     await openSettings(tester);
 
-    await tester.tap(find.text('玻璃画质'));
+    final Finder lowChip =
+        find.widgetWithText(ChoiceChip, GlassQuality.off.label);
+    await tester.ensureVisible(lowChip);
     await tester.pumpAndSettle();
-
-    await tester.tap(find.text(GlassQuality.off.label));
+    await tester.tap(lowChip);
     await tester.pumpAndSettle();
 
     expect(settings.quality, GlassQuality.off);
@@ -221,18 +280,14 @@ void main() {
         await openSettings(tester);
         expect(tester.takeException(), isNull);
 
-        // Every category must render without overflowing at this size.
-        for (final String category in <String>[
-          '外观与主题',
-          '玻璃画质',
-          '预览',
-          '运行环境',
-          '更多',
-        ]) {
-          await tester.tap(find.text(category).first);
-          await tester.pumpAndSettle();
+        // Every one of the 13 categories must render without overflowing.
+        for (final GlobalSettingsCategory category
+            in GlobalSettingsCategory.values) {
+          await tapCategory(tester, category);
           expect(tester.takeException(), isNull,
-              reason: 'category "$category" at ${size.width}x${size.height}');
+              reason: 'category "' +
+                  category.label +
+                  '" at ${size.width}x${size.height}');
         }
       });
 
