@@ -90,7 +90,7 @@ class DriverRuleEngine {
           code: codeKernelUnknown,
           message: '「${entry.name}」未声明内核接口：无法判断内核侧是否兼容',
           blocking: true,
-        );
+        ));
         break;
       case DriverKernelInterface.unsupported:
         issues.add(DriverIssue(
