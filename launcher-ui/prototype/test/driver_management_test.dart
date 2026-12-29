@@ -1153,7 +1153,8 @@ void main() {
       expect(find.byKey(const Key('driver-license-ack')), findsNothing);
       expect(find.textContaining('尚未扫描：点下方按钮执行一次只读文件检查。'), findsOneWidget);
       expect(find.textContaining('未接入：驱动包安装'), findsOneWidget);
-      expect(find.textContaining('规则校验'), findsOneWidget);
+      // Exact match: the footer note also mentions 「规则校验」.
+      expect(find.text('规则校验'), findsOneWidget);
     });
 
     testWidgets('editing an instance creates an override and clearing restores inheritance',
