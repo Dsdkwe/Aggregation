@@ -7,6 +7,7 @@ import '../models/global_settings.dart';
 import '../models/version_catalog.dart';
 import '../state/global_settings_store.dart';
 import '../state/java_runtime_store.dart';
+import '../state/jvm_arguments_store.dart';
 import '../state/ui_settings.dart';
 import '../theme/glass_role.dart';
 import '../theme/glass_tokens.dart';
@@ -15,6 +16,7 @@ import '../widgets/perf_panel.dart';
 import '../widgets/settings_widgets.dart';
 import 'adb_settings_page.dart';
 import 'java_runtime_page.dart';
+import 'jvm_arguments_page.dart';
 import 'root_settings_page.dart';
 
 /// Global settings page (ROUND3 stage 3): 13 categories, two columns (ZL2).
@@ -34,6 +36,7 @@ class SettingsPage extends StatefulWidget {
     required this.profile,
     this.globalSettings,
     this.javaRuntime,
+    this.jvmArguments,
   });
 
   final UiSettings settings;
@@ -42,6 +45,10 @@ class SettingsPage extends StatefulWidget {
   /// ROUND3 stage 4 module 1 store. Optional; when omitted the page owns a
   /// memory-only fallback so the frozen stage-3 widget tests keep working.
   final JavaRuntimeStore? javaRuntime;
+  /// ROUND3 stage 4 module 2 store. Optional; when omitted the page owns a
+  /// memory-only fallback (the JVM argument page still works, it just starts
+  /// from the empty default).
+  final JvmArgumentsStore? jvmArguments;
 
   /// ROUND3 stage 3 store. When omitted the page owns a memory-only fallback
   /// so the frozen ROUND2 widget tests keep working unchanged.
@@ -73,11 +80,16 @@ class _SettingsPageState extends State<SettingsPage> {
 
   JavaRuntimeStore get _javaStore =>
       widget.javaRuntime ?? (_fallbackJavaRuntime ??= JavaRuntimeStore());
+  JvmArgumentsStore? _fallbackJvmArguments;
+  JvmArgumentsStore get _jvmStore =>
+      widget.jvmArguments ??
+      (_fallbackJvmArguments ??= JvmArgumentsStore());
 
   @override
   void dispose() {
     _fallbackStore?.dispose();
     _fallbackJavaRuntime?.dispose();
+    _fallbackJvmArguments?.dispose();
     super.dispose();
   }
 
@@ -384,10 +396,30 @@ class _SettingsPageState extends State<SettingsPage> {
           '该页会读取磁盘上的 release / libjvm.so 并解析 ELF 架构与 SHA-256；'
           '默认运行时与实例绑定只存在内存里，尚未持久化，也没有 JVM 启动通道。',
         ),
+        const SizedBox(height: GlassScale.s5),
+        const SettingsSectionTitle('JVM 参数与内存（独立页面）'),
+        SettingsNote(
+          '实例覆盖：${_jvmStore.instanceIds.length} 个 · '
+          'Java 主版本：${_jvmStore.javaMajor > 0 ? _jvmStore.javaMajor : '未设置'} · '
+          '设备内存：${_jvmStore.deviceRamMb > 0 ? '${_jvmStore.deviceRamMb} MB' : '未知'}',
+        ),
+        const SizedBox(height: GlassScale.s3),
+        GlassButton(
+          key: const Key('settings-open-jvm-arguments'),
+          label: '打开 JVM 参数与内存页',
+          icon: Icons.tune,
+          onTap: () => JvmArgumentsPage.open(context, _jvmStore),
+        ),
+        const SizedBox(height: GlassScale.s3),
+        const SettingsNote(
+          '该页把 -Xms / -Xmx / GC 选择与额外参数装配成 List<String> argv（每项一个参数），'
+          '只做词法分词与规则校验，不会拼成 shell 命令行，也不执行任何进程。'
+          'GC 可用性来自版本声明规则：本机是否真的编入该 GC 尚未验证，因此状态一律标「本机未验证」。'
+          '参数只存在内存里，尚未持久化，也没有 JVM 启动通道。',
+        ),
       ],
     );
   }
-
   // ── 环境变量 ──────────────────────────────────────────────────────────
   Widget _environment(BuildContext context) {
     final GlobalSettingsStore store = _store;
