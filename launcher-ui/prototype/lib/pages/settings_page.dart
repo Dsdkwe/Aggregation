@@ -6,6 +6,7 @@ import '../glass/glass_widgets.dart';
 import '../models/global_settings.dart';
 import '../models/version_catalog.dart';
 import '../state/global_settings_store.dart';
+import '../state/java_runtime_store.dart';
 import '../state/ui_settings.dart';
 import '../theme/glass_role.dart';
 import '../theme/glass_tokens.dart';
@@ -13,6 +14,7 @@ import '../widgets/glass_feedback.dart';
 import '../widgets/perf_panel.dart';
 import '../widgets/settings_widgets.dart';
 import 'adb_settings_page.dart';
+import 'java_runtime_page.dart';
 import 'root_settings_page.dart';
 
 /// Global settings page (ROUND3 stage 3): 13 categories, two columns (ZL2).
@@ -31,10 +33,15 @@ class SettingsPage extends StatefulWidget {
     required this.settings,
     required this.profile,
     this.globalSettings,
+    this.javaRuntime,
   });
 
   final UiSettings settings;
   final DeviceProfile profile;
+
+  /// ROUND3 stage 4 module 1 store. Optional; when omitted the page owns a
+  /// memory-only fallback so the frozen stage-3 widget tests keep working.
+  final JavaRuntimeStore? javaRuntime;
 
   /// ROUND3 stage 3 store. When omitted the page owns a memory-only fallback
   /// so the frozen ROUND2 widget tests keep working unchanged.
@@ -62,9 +69,15 @@ class _SettingsPageState extends State<SettingsPage> {
   GlobalSettingsStore get _store =>
       widget.globalSettings ?? (_fallbackStore ??= GlobalSettingsStore());
 
+  JavaRuntimeStore? _fallbackJavaRuntime;
+
+  JavaRuntimeStore get _javaStore =>
+      widget.javaRuntime ?? (_fallbackJavaRuntime ??= JavaRuntimeStore());
+
   @override
   void dispose() {
     _fallbackStore?.dispose();
+    _fallbackJavaRuntime?.dispose();
     super.dispose();
   }
 
@@ -348,7 +361,29 @@ class _SettingsPageState extends State<SettingsPage> {
         const SizedBox(height: GlassScale.s2),
         _JvmArgsField(store: store),
         const SizedBox(height: GlassScale.s3),
-        const SettingsNote('只保存文本：本机没有 Java 运行时管理器，也没有 JVM 启动实现。'),
+        const SettingsNote(
+          '只保存文本：本页不执行 java，也还没有 JVM 启动实现；'
+          '下面的 Java 运行时页只做真实的本地扫描与检测。',
+        ),
+        const SizedBox(height: GlassScale.s5),
+        const SettingsSectionTitle('Java 运行时管理（独立页面）'),
+        SettingsNote(
+          '已发现运行时：${_javaStore.runtimes.length} · '
+          '默认：${_javaStore.defaultRuntime?.summary ?? '未设置'} · '
+          '本机架构：${_javaStore.hostArch.label}',
+        ),
+        const SizedBox(height: GlassScale.s3),
+        GlassButton(
+          key: const Key('settings-open-java-runtime'),
+          label: '打开 Java 运行时页',
+          icon: Icons.memory,
+          onTap: () => JavaRuntimePage.open(context, _javaStore),
+        ),
+        const SizedBox(height: GlassScale.s3),
+        const SettingsNote(
+          '该页会读取磁盘上的 release / libjvm.so 并解析 ELF 架构与 SHA-256；'
+          '默认运行时与实例绑定只存在内存里，尚未持久化，也没有 JVM 启动通道。',
+        ),
       ],
     );
   }
