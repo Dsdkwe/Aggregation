@@ -557,8 +557,17 @@ void main() {
         loaderVersion: '0.16.10',
       );
       expect(store.setInstanceRuntime('inst-modern', good.id), isTrue);
+      // 1.21.4 needs Java 21; the only runtime on disk is Java 17, so the
+      // rule engine must say incompatible instead of guessing.
       expect(store.checkForInstance(modern).verdict,
-          CompatibilityVerdict.compatible);
+          CompatibilityVerdict.incompatible);
+      expect(
+        store
+            .checkForInstance(modern)
+            .issues
+            .any((CompatibilityIssue i) => i.code == 'java.tooLow'),
+        isTrue,
+      );
       expect(store.checkForInstance(modern).requiredMajor, 21);
     });
   });
@@ -670,11 +679,13 @@ void main() {
             accent: const Color(0xFF3D7BFF),
             quality: GlassQuality.lite,
           ),
-          home: SettingsPage(
-            settings: UiSettings(quality: GlassQuality.lite),
-            profile: _profile,
-            globalSettings: settings,
-            javaRuntime: javaStore,
+          home: Scaffold(
+            body: SettingsPage(
+              settings: UiSettings(quality: GlassQuality.lite),
+              profile: _profile,
+              globalSettings: settings,
+              javaRuntime: javaStore,
+            ),
           ),
         ),
       );
