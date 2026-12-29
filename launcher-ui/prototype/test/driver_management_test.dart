@@ -506,6 +506,7 @@ void main() {
 
       final DriverCatalogEntry entry = DriverCatalogEntry(
         id: 'probe-entry',
+        name: '探测条目',
         kernelInterface: DriverKernelInterface.kbase,
         kernelPathCandidates: <String>[devPath, '   ', '${root.path}/missing'],
         kernelModuleCandidates: <String>['mali_kbase', 'kgsl'],
@@ -553,6 +554,7 @@ void main() {
       addTearDown(() => root.deleteSync(recursive: true));
       const DriverCatalogEntry entry = DriverCatalogEntry(
         id: 'two-modules',
+        name: '双模块条目',
         kernelModuleCandidates: <String>['kgsl', 'mali'],
       );
       final FileSystemDriverProbe probe = FileSystemDriverProbe(
