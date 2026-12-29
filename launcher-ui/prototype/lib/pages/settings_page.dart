@@ -6,6 +6,7 @@ import '../glass/glass_widgets.dart';
 import '../models/global_settings.dart';
 import '../models/version_catalog.dart';
 import '../state/global_settings_store.dart';
+import '../state/graphics_backend_store.dart';
 import '../state/java_runtime_store.dart';
 import '../state/jvm_arguments_store.dart';
 import '../state/ui_settings.dart';
@@ -15,6 +16,7 @@ import '../widgets/glass_feedback.dart';
 import '../widgets/perf_panel.dart';
 import '../widgets/settings_widgets.dart';
 import 'adb_settings_page.dart';
+import 'graphics_backend_page.dart';
 import 'java_runtime_page.dart';
 import 'jvm_arguments_page.dart';
 import 'root_settings_page.dart';
@@ -37,6 +39,7 @@ class SettingsPage extends StatefulWidget {
     this.globalSettings,
     this.javaRuntime,
     this.jvmArguments,
+    this.graphicsBackend,
   });
 
   final UiSettings settings;
@@ -49,6 +52,10 @@ class SettingsPage extends StatefulWidget {
   /// memory-only fallback (the JVM argument page still works, it just starts
   /// from the empty default).
   final JvmArgumentsStore? jvmArguments;
+  /// ROUND3 stage 4 module 3 store. Optional; when omitted the page owns a
+  /// memory-only fallback (the graphics page still works, it just starts from
+  /// an empty global default and an unprobed Vulkan report).
+  final GraphicsBackendStore? graphicsBackend;
 
   /// ROUND3 stage 3 store. When omitted the page owns a memory-only fallback
   /// so the frozen ROUND2 widget tests keep working unchanged.
@@ -84,12 +91,17 @@ class _SettingsPageState extends State<SettingsPage> {
   JvmArgumentsStore get _jvmStore =>
       widget.jvmArguments ??
       (_fallbackJvmArguments ??= JvmArgumentsStore());
+  GraphicsBackendStore? _fallbackGraphicsBackend;
+  GraphicsBackendStore get _graphicsStore =>
+      widget.graphicsBackend ??
+      (_fallbackGraphicsBackend ??= GraphicsBackendStore());
 
   @override
   void dispose() {
     _fallbackStore?.dispose();
     _fallbackJavaRuntime?.dispose();
     _fallbackJvmArguments?.dispose();
+    _fallbackGraphicsBackend?.dispose();
     super.dispose();
   }
 
@@ -500,6 +512,27 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: GlassScale.s3),
         const SettingsNote('只保存本地选择：未接入任何图形后端切换或 GL 上下文创建。'),
+        const SizedBox(height: GlassScale.s5),
+        const SettingsSectionTitle('图形后端与 Vulkan（独立页面）'),
+        SettingsNote(
+          '图形平面：${_graphicsStore.global.summary} · '
+          'Vulkan 探测：${_graphicsStore.report.statusLabel} · '
+          '转译层：${_graphicsStore.translationLayers.length} 个',
+        ),
+        const SizedBox(height: GlassScale.s3),
+        GlassButton(
+          key: const Key('settings-open-graphics-backend'),
+          label: '打开图形后端与 Vulkan 页',
+          icon: Icons.layers_outlined,
+          onTap: () => GraphicsBackendPage.open(context, _graphicsStore),
+        ),
+        const SizedBox(height: GlassScale.s3),
+        const SettingsNote(
+          '该页把三个图形平面分开（OpenGL 原生直通 / Vulkan 原生直通 / OpenGL → Vulkan 转译），'
+          '并只读地列出设备上的 libvulkan.so 与 icd.d/*.json。'
+          '它不切换图形后端、不创建 GL 上下文、不加载 libvulkan，也不调用 vkCreateInstance，'
+          '因此所有结论都带「本机未验证」，配置只存在内存里。',
+        ),
       ],
     );
   }
@@ -521,6 +554,11 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: GlassScale.s3),
         const SettingsNote('只保存本地选择：未接入 Vulkan 加载、原生直通或转译层。'),
+        const SizedBox(height: GlassScale.s2),
+        const SettingsNote(
+          '图形平面与只读 Vulkan 文件探测在「图形设置」分类的独立页面里；'
+          '本页的策略值只作为该页规则校验的对照项。',
+        ),
       ],
     );
   }
