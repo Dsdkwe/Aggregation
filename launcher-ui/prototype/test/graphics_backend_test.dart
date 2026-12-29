@@ -166,7 +166,7 @@ void main() {
       );
       expect(
         const GraphicsConfiguration(plane: GraphicsPlane.glToVulkan).summary,
-        'OpenGL → Vulkan 转译（未选择转译层）',
+        'OpenGL → Vulkan 转译（转译层：未选择转译层）',
       );
       expect(
         const GraphicsConfiguration(
@@ -227,7 +227,7 @@ void main() {
       expect(entry.shortName, 'b.json');
       expect(
         entry.summary,
-        '未声明 library_path · 未声明 api_version · 驱动库不存在',
+        '未声明 library_path · api_version=未声明 api_version · 驱动库不存在',
       );
       expect(const VulkanIcdEntry().shortName, '（未知 ICD）');
     });
@@ -927,7 +927,12 @@ void main() {
         const GraphicsConfiguration(plane: GraphicsPlane.openglNative),
       );
       final GraphicsValidationResult instance = store.validateForInstance('inst-1');
-      expect(_codes(instance.issues), <String>['plane.opengl.unverified']);
+      // 实例选择 OpenGL 原生平面，但 store 注入的 backend 仍是 vulkan，
+      // 因此规则引擎同时给出 backend.mismatch 提示（非阻断）。
+      expect(
+        _codes(instance.issues),
+        <String>['plane.opengl.unverified', 'backend.mismatch'],
+      );
     });
 
     test('availabilityFor never returns a ready verdict', () {
