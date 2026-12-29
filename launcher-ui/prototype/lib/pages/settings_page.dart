@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../glass/glass_engine.dart';
 import '../glass/glass_quality.dart';
 import '../glass/glass_widgets.dart';
+import '../models/driver_management.dart';
 import '../models/global_settings.dart';
 import '../models/version_catalog.dart';
+import '../state/driver_store.dart';
 import '../state/global_settings_store.dart';
 import '../state/graphics_backend_store.dart';
 import '../state/java_runtime_store.dart';
@@ -16,6 +18,7 @@ import '../widgets/glass_feedback.dart';
 import '../widgets/perf_panel.dart';
 import '../widgets/settings_widgets.dart';
 import 'adb_settings_page.dart';
+import 'driver_management_page.dart';
 import 'graphics_backend_page.dart';
 import 'java_runtime_page.dart';
 import 'jvm_arguments_page.dart';
@@ -40,6 +43,7 @@ class SettingsPage extends StatefulWidget {
     this.javaRuntime,
     this.jvmArguments,
     this.graphicsBackend,
+    this.drivers,
   });
 
   final UiSettings settings;
@@ -56,6 +60,10 @@ class SettingsPage extends StatefulWidget {
   /// memory-only fallback (the graphics page still works, it just starts from
   /// an empty global default and an unprobed Vulkan report).
   final GraphicsBackendStore? graphicsBackend;
+  /// ROUND3 stage 4 module 4 store. Optional; when omitted the page owns a
+  /// memory-only fallback (the driver page still works, it just starts from
+  /// 「跟随系统驱动」 and an unscanned report).
+  final DriverStore? drivers;
 
   /// ROUND3 stage 3 store. When omitted the page owns a memory-only fallback
   /// so the frozen ROUND2 widget tests keep working unchanged.
@@ -95,6 +103,9 @@ class _SettingsPageState extends State<SettingsPage> {
   GraphicsBackendStore get _graphicsStore =>
       widget.graphicsBackend ??
       (_fallbackGraphicsBackend ??= GraphicsBackendStore());
+  DriverStore? _fallbackDrivers;
+  DriverStore get _driverStore =>
+      widget.drivers ?? (_fallbackDrivers ??= DriverStore());
 
   @override
   void dispose() {
@@ -102,6 +113,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _fallbackJavaRuntime?.dispose();
     _fallbackJvmArguments?.dispose();
     _fallbackGraphicsBackend?.dispose();
+    _fallbackDrivers?.dispose();
     super.dispose();
   }
 
@@ -566,6 +578,8 @@ class _SettingsPageState extends State<SettingsPage> {
   // ── 驱动默认值 ────────────────────────────────────────────────────────
   Widget _driverDefaults(BuildContext context) {
     final GlobalSettingsStore store = _store;
+    final DriverScanReport report = _driverStore.report;
+    final DriverValidationResult result = _driverStore.validateGlobal();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -580,6 +594,26 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: GlassScale.s3),
         const SettingsNote('只保存本地选择：未接入驱动包扫描、加载或替换。'),
+        const SizedBox(height: GlassScale.s5),
+        const SettingsSectionTitle('驱动管理（独立页面）'),
+        SettingsNote(
+          '全局绑定：${_driverStore.global.summary} · '
+          '扫描：${report.statusLabel} · '
+          '规则：${result.summary}',
+        ),
+        const SizedBox(height: GlassScale.s3),
+        GlassButton(
+          key: const Key('settings-open-driver-management'),
+          label: '打开驱动管理页',
+          icon: Icons.memory,
+          onTap: () => DriverManagementPage.open(context, _driverStore),
+        ),
+        const SizedBox(height: GlassScale.s3),
+        const SettingsNote(
+          '该页把驱动清单、许可证核查、内核接口与用户空间兼容性、只读扫描和实例绑定分开，'
+          '驱动清单是声明式的（不来自设备检测），扫描只回答「文件在不在」。'
+          '它不加载驱动、不插入内核模块、不替换系统驱动，因此绑定一律显示「未加载，未生效」。',
+        ),
       ],
     );
   }
