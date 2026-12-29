@@ -182,13 +182,13 @@ class JvmArgumentValidator {
       if (arguments.maxHeapMb > deviceRamMb) {
         issues.add(JvmValidationIssue(
           'memory.max.overRam',
-          '最大内存 ${arguments.maxHeapMb} MB 超过本机物理内存 ${deviceRamMb} MB',
+          '最大内存 ${arguments.maxHeapMb} MB 超过本机物理内存 $deviceRamMb MB',
           blocking: true,
         ));
       } else if (arguments.maxHeapMb * 10 > deviceRamMb * 8) {
         issues.add(JvmValidationIssue(
           'memory.max.nearRam',
-          '最大内存已超过本机物理内存的 80%（${deviceRamMb} MB），系统与显卡侧内存可能不足',
+          '最大内存已超过本机物理内存的 80%（$deviceRamMb MB），系统与显卡侧内存可能不足',
         ));
       }
     }

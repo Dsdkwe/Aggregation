@@ -14,6 +14,7 @@ import '../models/jvm_arguments.dart';
 /// flag table) implements this interface and can flip `deviceVerified` to true
 /// for the specific runtime directory it verified.
 abstract class GcCapabilityProbe {
+  const GcCapabilityProbe();
   /// Human readable name, shown in the UI so the user knows what was checked.
   String get probeName;
 
@@ -38,7 +39,7 @@ abstract class GcCapabilityProbe {
 ///   * ZGC — Java 15 (experimental) → 21 (production)
 ///   * Epsilon — Java 11 (production, needs `-XX:+UnlockExperimentalVMOptions`
 ///     only on 11 with some builds; we do not add the unlock for it)
-class DeclarativeGcCapabilityProbe implements GcCapabilityProbe {
+class DeclarativeGcCapabilityProbe extends GcCapabilityProbe {
   const DeclarativeGcCapabilityProbe();
 
   @override
