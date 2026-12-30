@@ -434,7 +434,7 @@ class StorageManager {
   /// Never downgrades: a marker newer than this build is left untouched.
   Future<SchemaUpgradeResult> upgradeSchema() async {
     final int from = await _readSchemaVersion();
-    final int to = StorageLayout.currentSchemaVersion;
+    const int to = StorageLayout.currentSchemaVersion;
     if (from == 0) {
       return SchemaUpgradeResult(
         ok: false,
