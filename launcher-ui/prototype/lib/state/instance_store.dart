@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../models/minecraft_instance.dart';
+import '../services/storage_layout.dart';
 
 /// Persistence backend for the instance list.
 ///
@@ -17,25 +18,53 @@ abstract class InstanceStorage {
   Future<bool> write(String data);
 }
 
-/// App-private JSON file. No plugin dependency (`dart:io` only), so the
-/// prototype can keep its "no third-party runtime" property.
+/// JSON index of the instance list. It lives **inside the shared data root**
+/// (`<root>/.aggregation/instances.json`, see [StorageLayout]) so that it
+/// survives an uninstall and can be re-detected by the next install.
 ///
-/// The path is the Flutter Android app-private dir for
-/// `com.dsdkwe.aggregation` (the package id from decision D1). It has **not
-/// been verified on a real device yet** — when it is wrong, [write] returns
-/// false and the store stays in memory-only mode, which the UI surfaces.
+/// Hard rule: this path must never point into `/Android/data` — that directory
+/// is wiped on uninstall, which is exactly what the old app-private location
+/// did. No plugin dependency (`dart:io` only).
+///
+/// Writing needs storage permission; when it is missing [write] returns false
+/// and the store stays in memory-only mode, which the UI surfaces.
 class FileInstanceStorage implements InstanceStorage {
-  FileInstanceStorage({this.path = defaultPath});
+  FileInstanceStorage({
+    this.path = defaultPath,
+    this.legacyPath = defaultLegacyPath,
+  });
 
+  /// `/storage/emulated/0/Aggregation/.aggregation/instances.json`.
   static const String defaultPath =
+      '${StorageLayout.defaultRootPath}/${StorageLayout.indexPath}';
+
+  /// Pre-ROUND3 app-private location. **Read-only**: it is never written to
+  /// again, and an uninstall wipes it — which is why the store moved out.
+  static const String defaultLegacyPath =
       '/data/user/0/com.dsdkwe.aggregation/files/aggregation_ui/instances.json';
 
   final String path;
 
+  /// Old location read as a fallback when [path] has no data yet. Set to null
+  /// to disable the fallback entirely (tests do this).
+  final String? legacyPath;
+
   @override
   Future<String?> read() async {
+    final String? primary = await _readPath(path);
+    if (primary != null) {
+      return primary;
+    }
+    final String? legacy = legacyPath;
+    if (legacy == null || legacy == path) {
+      return null;
+    }
+    return _readPath(legacy);
+  }
+
+  static Future<String?> _readPath(String target) async {
     try {
-      final File file = File(path);
+      final File file = File(target);
       if (!await file.exists()) {
         return null;
       }
@@ -43,6 +72,26 @@ class FileInstanceStorage implements InstanceStorage {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Copies a legacy app-private index into the new root **once**.
+  ///
+  /// Never overwrites an index that already sits in the new root and never
+  /// deletes the legacy file (it stays readable until the next uninstall
+  /// removes it). Returns true when usable data is present in the new root.
+  Future<bool> migrateLegacy() async {
+    final String? legacy = legacyPath;
+    if (legacy == null || legacy == path) {
+      return false;
+    }
+    if (await _readPath(path) != null) {
+      return true;
+    }
+    final String? old = await _readPath(legacy);
+    if (old == null || old.trim().isEmpty) {
+      return false;
+    }
+    return write(old);
   }
 
   @override
@@ -57,7 +106,6 @@ class FileInstanceStorage implements InstanceStorage {
     }
   }
 }
-
 /// The launcher's instance list + which one is selected.
 ///
 /// ROUND3 stage 1 scope: create / rename / delete / select / edit per-instance
@@ -229,7 +277,7 @@ class InstanceStore extends ChangeNotifier {
   }
 
   String encode() => jsonEncode(<String, dynamic>{
-        'schema': 1,
+        'schemaVersion': 1,
         'selectedId': _selectedId,
         'instances': <Map<String, dynamic>>[
           for (final MinecraftInstance instance in _instances) instance.toJson(),

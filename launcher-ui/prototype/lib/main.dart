@@ -24,7 +24,11 @@ Future<void> main() async {
 
   // ROUND3: instance configuration store. A missing / unwritable file simply
   // leaves the app in memory-only mode, which the instance tab states.
-  final store = InstanceStore.seeded(storage: FileInstanceStorage());
+  final FileInstanceStorage instanceStorage = FileInstanceStorage();
+  // ROUND3: a pre-ROUND3 index living in the app-private directory is copied
+  // into the shared root once; the legacy file is never written to or deleted.
+  await instanceStorage.migrateLegacy();
+  final store = InstanceStore.seeded(storage: instanceStorage);
   await store.restore();
 
   runApp(

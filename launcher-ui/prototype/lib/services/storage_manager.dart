@@ -552,9 +552,15 @@ class StorageManager {
       final String? existingIndex = await readString(StorageLayout.indexPath);
       final List<String>? existingIds =
           existingIndex == null ? null : _decodeIndexIds(existingIndex);
-      final bool same = existingIds != null &&
-          existingIds.length == ids.length &&
-          _sameOrder(existingIds, ids);
+      // Index entries that have no directory on disk yet are **kept**:
+      // rebuilding the index must never be a way to lose an instance.
+      final List<String> indexOnly = existingIds == null
+          ? const <String>[]
+          : existingIds
+              .where((String id) => !ids.contains(id))
+              .toList(growable: false);
+      final List<String> targetIds = <String>[...ids, ...indexOnly];
+      final bool same = existingIds != null && _sameOrder(existingIds, targetIds);
       if (!same) {
         if (existingIndex != null) {
           try {
@@ -566,11 +572,25 @@ class StorageManager {
             // A failed backup must not block recovery; it is reported as null.
           }
         }
+        final Map<String, Map<String, Object?>> previous =
+            _indexRecords(existingIndex);
+        final Map<String, Object?>? existingMap =
+            existingIndex == null ? null : _decodeMap(existingIndex);
+        final Object? previousSelected = existingMap == null
+            ? null
+            : existingMap['selectedId'];
         indexRebuilt = await writeJson(StorageLayout.indexPath, <String, Object?>{
           'schemaVersion': StorageLayout.currentSchemaVersion,
+          'selectedId':
+              targetIds.contains(previousSelected) ? previousSelected : null,
           'instances': <Map<String, Object?>>[
             for (final _ScannedInstance s in scanned)
-              <String, Object?>{'id': s.id, 'name': s.name},
+              _mergeRecord(previous[s.id], <String, Object?>{
+                'id': s.id,
+                'name': s.name,
+              }),
+            for (final String id in indexOnly)
+              _mergeRecord(previous[id], <String, Object?>{'id': id}),
           ],
         });
       }
@@ -675,6 +695,48 @@ class StorageManager {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Reads the `instances` array of an existing index into id -> record, so a
+  /// rebuild keeps the fields the launcher stored (version, loader, memory …)
+  /// instead of flattening every entry to `{id, name}`.
+  static Map<String, Map<String, Object?>> _indexRecords(String? raw) {
+    final Map<String, Map<String, Object?>> records =
+        <String, Map<String, Object?>>{};
+    if (raw == null) {
+      return records;
+    }
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final Object? list = decoded['instances'];
+        if (list is List) {
+          for (final Object? item in list) {
+            if (item is Map) {
+              final Object? id = item['id'];
+              if (id is String && id.isNotEmpty) {
+                records[id] = item.map(
+                    (Object? k, Object? v) => MapEntry<String, Object?>('$k', v));
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // A corrupt index yields no previous records: the on-disk scan wins.
+    }
+    return records;
+  }
+
+  /// Overlays [base] on top of a previously stored record.
+  static Map<String, Object?> _mergeRecord(
+    Map<String, Object?>? previous,
+    Map<String, Object?> base,
+  ) {
+    return <String, Object?>{
+      if (previous != null) ...previous,
+      ...base,
+    };
   }
 
   static List<String>? _decodeIndexIds(String raw) {
