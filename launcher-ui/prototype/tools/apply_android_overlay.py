@@ -43,6 +43,17 @@ SIGNING_ENV = (
 )
 
 ANDROIDX_DEP = "androidx.core:core-ktx:1.13.1"
+# --- storage (docs/ui/ROUND3/02_存储架构审计与方案.md §2 / §4) -------------
+# targetSdk is pinned so the MANAGE_EXTERNAL_STORAGE behaviour never changes
+# silently when the Flutter SDK bumps `flutter.targetSdkVersion` on its own.
+PINNED_TARGET_SDK = 35
+STORAGE_PERMISSIONS = (
+    '    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n'
+    '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\n'
+    '        android:maxSdkVersion="29" />\n'
+    '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\n'
+    '        android:maxSdkVersion="29" />\n'
+)
 
 
 def log(msg: str) -> None:
@@ -209,7 +220,21 @@ def patch_gradle(gradle: pathlib.Path, namespace: str, app_id: str) -> None:
         or f'applicationId="{app_id}"' in s,
         "applicationId was not written",
     )
-
+    # --- pinned targetSdk: storage permission behaviour must not drift -----
+    if re.search(r"targetSdk(?:Version)?\s*=?\s*%d\b" % PINNED_TARGET_SDK, s) is None:
+        s, n = re.subn(
+            r"(targetSdk(?:Version)?\s*=?\s*)flutter\.targetSdkVersion",
+            lambda m: m.group(1) + str(PINNED_TARGET_SDK),
+            s,
+        )
+        require(n == 1, "targetSdk anchor (flutter.targetSdkVersion) not found")
+        log(f"pinned targetSdk = {PINNED_TARGET_SDK}")
+    require(
+        f"targetSdk = {PINNED_TARGET_SDK}" in s
+        or f"targetSdk {PINNED_TARGET_SDK}" in s
+        or f"targetSdkVersion {PINNED_TARGET_SDK}" in s,
+        "targetSdk was not pinned",
+    )
     if s == original:
         # Fully patched already - keep the run idempotent instead of failing.
         log(f"{gradle.name} already up to date: namespace={namespace} applicationId={app_id}")
@@ -252,6 +277,24 @@ def patch_manifest(manifest: pathlib.Path) -> None:
         "android:screenOrientation" in manifest.read_text(encoding="utf-8"),
         "screenOrientation patch did not stick",
     )
+    # --- all-files access (storage data root, see 02_存储架构 §2) -------------
+    s = manifest.read_text(encoding="utf-8")
+    if "MANAGE_EXTERNAL_STORAGE" in s:
+        log("storage permissions already present")
+    else:
+        new, n = re.subn(
+            r"([ \t]*)(<application\b)",
+            lambda m: STORAGE_PERMISSIONS + m.group(1) + m.group(2),
+            s,
+            count=1,
+        )
+        require(n == 1, "no <application> tag found in AndroidManifest.xml")
+        manifest.write_text(new, encoding="utf-8")
+        log("patched storage permissions (MANAGE_EXTERNAL_STORAGE + legacy <=29)")
+    require(
+        "MANAGE_EXTERNAL_STORAGE" in manifest.read_text(encoding="utf-8"),
+        "storage permission patch did not stick",
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -271,6 +314,14 @@ def install_main_activity(android_dir: pathlib.Path, namespace: str) -> pathlib.
     require(
         "hide(systemBars" not in src,
         "overlay MainActivity.kt must never hide systemBars() (status bar stays visible)",
+    )
+    require(
+        "com.dsdkwe.aggregation/storage" in src,
+        "overlay MainActivity.kt lost the storage MethodChannel",
+    )
+    require(
+        "isExternalStorageManager" in src and "requestManageAllFiles" in src,
+        "overlay MainActivity.kt lost the storage channel handlers",
     )
 
     kotlin_root = android_dir / "app" / "src" / "main" / "kotlin"
@@ -364,6 +415,14 @@ def main(argv: list[str] | None = None) -> int:
         encoding="utf-8"
     )
     require("screenOrientation" in manifest_text, "manifest self-check failed")
+    require(
+        "MANAGE_EXTERNAL_STORAGE" in manifest_text,
+        "manifest self-check failed: MANAGE_EXTERNAL_STORAGE missing",
+    )
+    require(
+        "com.dsdkwe.aggregation/storage" in target.read_text(encoding="utf-8"),
+        "MainActivity self-check failed: storage channel missing",
+    )
     require(
         "applyImmersiveNav" in target.read_text(encoding="utf-8"),
         "MainActivity self-check failed",

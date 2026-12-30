@@ -3,14 +3,24 @@
 // the script replaces `__NAMESPACE__` with the real namespace (D1).
 package __NAMESPACE__
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import android.view.WindowManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 /**
  * Landscape immersive shell for the UI prototype.
@@ -24,8 +34,17 @@ import io.flutter.embedding.android.FlutterActivity
  * The Dart side never calls SystemChrome.setEnabledSystemUIMode; it only
  * avoids the bars via MediaQuery.viewPaddingOf. Nothing here touches layout
  * or business logic.
+ *
+ * Storage channel (docs/ui/ROUND3/02_存储架构审计与方案.md §4 / §10), S4:
+ *  * `isExternalStorageManager` -> bool, never prompts.
+ *  * `requestManageAllFiles`    -> bool, may open the system settings page and
+ *    replies with the *real* state after the user comes back.
+ * Neither handler guesses: when the capability is missing the answer is false.
  */
 class MainActivity : FlutterActivity() {
+
+    /** Reply delivered after the settings page / permission dialog returns. */
+    private var pendingStorageResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +56,109 @@ class MainActivity : FlutterActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) applyImmersiveNav()
+    }
+
+    // ------------------------------------------------------------ channels
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORAGE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isExternalStorageManager" -> result.success(hasStorageAccess())
+                    "requestManageAllFiles" -> requestManageAllFiles(result)
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    // Android 11+ (API 30): "所有文件访问权限" through Environment. Older builds
+    // have no such switch; the legacy WRITE_EXTERNAL_STORAGE runtime permission
+    // is the equivalent gate.
+    private fun hasStorageAccess(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+
+    private fun requestManageAllFiles(result: MethodChannel.Result) {
+        if (hasStorageAccess()) {
+            result.success(true)
+            return
+        }
+        // One system page at a time: a second concurrent call is refused
+        // instead of silently overwriting the pending reply.
+        if (pendingStorageResult != null) {
+            result.success(false)
+            return
+        }
+        pendingStorageResult = result
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val perApp = Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName"),
+                )
+                try {
+                    startActivityForResult(perApp, REQ_MANAGE_ALL_FILES)
+                } catch (e: ActivityNotFoundException) {
+                    // Some vendor ROMs drop the per-app page; the global list
+                    // still exposes the same switch.
+                    startActivityForResult(
+                        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+                        REQ_MANAGE_ALL_FILES,
+                    )
+                }
+            } else {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                    REQ_LEGACY_WRITE,
+                )
+            }
+        } catch (e: Exception) {
+            failPendingStorageRequest()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_MANAGE_ALL_FILES) finishStorageRequest()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_LEGACY_WRITE) finishStorageRequest()
+    }
+
+    override fun onDestroy() {
+        // Never leave a Dart Future hanging if the Activity dies mid-prompt.
+        failPendingStorageRequest()
+        super.onDestroy()
+    }
+
+    private fun finishStorageRequest() {
+        val pending = pendingStorageResult ?: return
+        pendingStorageResult = null
+        pending.success(hasStorageAccess())
+    }
+
+    private fun failPendingStorageRequest() {
+        val pending = pendingStorageResult ?: return
+        pendingStorageResult = null
+        try {
+            pending.success(false)
+        } catch (e: Exception) {
+            // The Dart side is already gone; nothing left to report to.
+        }
     }
 
     private fun applyImmersiveNav() {
@@ -75,5 +197,11 @@ class MainActivity : FlutterActivity() {
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.navigationBars())
+    }
+
+    companion object {
+        private const val STORAGE_CHANNEL = "com.dsdkwe.aggregation/storage"
+        private const val REQ_MANAGE_ALL_FILES = 4811
+        private const val REQ_LEGACY_WRITE = 4812
     }
 }
