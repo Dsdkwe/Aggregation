@@ -772,6 +772,11 @@ class StorageManager {
   }
 
   static bool _sameOrder(List<String> a, List<String> b) {
+    // Lengths must match too: a shorter index (e.g. one instance on disk while
+    // the old index lists two) is NOT "the same order" and must be rebuilt.
+    if (a.length != b.length) {
+      return false;
+    }
     for (int i = 0; i < a.length; i++) {
       if (a[i] != b[i]) {
         return false;
