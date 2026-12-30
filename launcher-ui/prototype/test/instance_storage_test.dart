@@ -9,16 +9,15 @@ import 'package:aggregation_ui_prototype/state/instance_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeProvider implements StorageProvider {
-  _FakeProvider(this.rootPath, {this.permission = StoragePermission.granted});
+  _FakeProvider(this.rootPath);
 
   final String rootPath;
-  StoragePermission permission;
 
   @override
-  Future<StoragePermission> current() async => permission;
+  Future<StoragePermission> current() async => StoragePermission.granted;
 
   @override
-  Future<StoragePermission> request() async => permission;
+  Future<StoragePermission> request() async => StoragePermission.granted;
 
   @override
   String defaultRootPath() => rootPath;
