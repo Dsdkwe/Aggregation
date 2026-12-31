@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,6 +17,13 @@ import 'package:aggregation_ui_prototype/theme/app_theme.dart';
 
 import 'support/fake_instance_storage.dart';
 
+class _PendingStorage extends SettingsStorage {
+  final Completer<SettingsSaveResult> result = Completer<SettingsSaveResult>();
+
+  @override
+  Future<SettingsSaveResult> write(String json) => result.future;
+}
+
 const DeviceProfile _profile =
     DeviceProfile(cores: 8, ramMb: 12000, source: 'test');
 
@@ -32,7 +40,7 @@ class _App {
             primaryPath: primary ?? '${dir.path}/config/settings.json',
             fallbackPath: fallback ?? '${dir.path}/private/settings.json',
           ),
-        ) {}
+        );
 
   final Directory dir;
   final SettingsStorage storage;
@@ -256,6 +264,78 @@ void main() {
     expect(failed.saved, isFalse);
     expect(failed.location, SettingsLocation.none);
     expect(failed.message, contains('设置保存失败'));
+  });
+
+  testWidgets('pending settings write disables dismissal until completion',
+      (WidgetTester tester) async {
+    final _PendingStorage storage = _PendingStorage();
+    final SettingsPersistence persistence = SettingsPersistence(storage: storage);
+    final UiSettings settings =
+        UiSettings(quality: GlassQuality.lite, persistence: persistence);
+    final GlobalSettingsStore global = GlobalSettingsStore(persistence: persistence);
+    persistence.bind(
+      uiSection: settings.toJson,
+      globalSection: global.toJson,
+      applyUi: settings.applyJson,
+      applyGlobal: global.applyJson,
+    );
+    tester.view.physicalSize = const Size(800, 220) * 2.0;
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      AnimatedBuilder(
+        animation: settings,
+        builder: (BuildContext context, _) {
+          return MaterialApp(
+            themeMode: settings.themeMode,
+            theme: buildAggregationTheme(
+              brightness: Brightness.light,
+              accent: settings.accent,
+              quality: settings.quality,
+            ),
+            darkTheme: buildAggregationTheme(
+              brightness: Brightness.dark,
+              accent: settings.accent,
+              quality: settings.quality,
+            ),
+            home: HomeShell(
+              settings: settings,
+              profile: _profile,
+              store: InstanceStore.seeded(storage: FakeInstanceStorage()),
+              globalSettings: global,
+              persistence: persistence,
+            ),
+          );
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+
+    final Finder banner = find.byKey(const Key('settings-storage-banner'));
+    expect(banner, findsNothing);
+    global.setMemoryMb(4096);
+    for (final double height in <double>[220, 300]) {
+      tester.view.physicalSize = Size(800, height) * 2.0;
+      await tester.pumpAndSettle();
+      expect(persistence.saving, isTrue);
+      expect(find.text('正在保存设置…'), findsOneWidget);
+      final Finder button = find.descendant(of: banner, matching: find.byType(TextButton));
+      expect(tester.widget<TextButton>(button).onPressed, isNull);
+      expect(tester.takeException(), isNull);
+    }
+    storage.result.complete(const SettingsSaveResult(
+      saved: true,
+      location: SettingsLocation.publicRoot,
+      path: '/test/settings.json',
+    ));
+    await tester.pumpAndSettle();
+    expect(persistence.saving, isFalse);
+    expect(banner, findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the settings page shows the storage banner on a failed write',
