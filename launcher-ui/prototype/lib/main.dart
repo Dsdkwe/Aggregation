@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 import 'glass/glass_engine.dart';
 import 'glass/glass_quality.dart';
 import 'pages/home_shell.dart';
+import 'services/settings_storage.dart';
+import 'services/storage_bootstrap.dart';
+import 'services/storage_manager.dart';
+import 'state/storage_session.dart';
 import 'state/global_settings_store.dart';
 import 'state/instance_store.dart';
 import 'state/settings_persistence.dart';
@@ -26,7 +30,14 @@ Future<void> main() async {
   // ROUND3 stage 1: one settings document (`<root>/config/settings.json`).
   // Reading happens before the first frame so the UI never flashes defaults
   // the user already changed; a failed read / write is reported, never hidden.
-  final SettingsPersistence persistence = SettingsPersistence();
+  final session = StorageSession(StorageBootstrap(StorageManager()));
+  await session.refresh();
+  final SettingsPersistence persistence = SettingsPersistence(
+    storage: SettingsStorage(
+      canReadPublic: () => session.readable,
+      canWritePublic: () => session.writable,
+    ),
+  );
   final settings = UiSettings(
     quality: pickGlassQuality(profile),
     persistence: persistence,
@@ -43,15 +54,30 @@ Future<void> main() async {
 
   // ROUND3: instance configuration store. A missing / unwritable file simply
   // leaves the app in memory-only mode, which the instance tab states.
-  final FileInstanceStorage instanceStorage = FileInstanceStorage();
+  final FileInstanceStorage instanceStorage = FileInstanceStorage(
+    canReadPublic: () => session.readable,
+    canWritePublic: () => session.writable,
+  );
   // ROUND3: a pre-ROUND3 index living in the app-private directory is copied
   // into the shared root once; the legacy file is never written to or deleted.
-  await instanceStorage.migrateLegacy();
+  if (session.writable) await instanceStorage.migrateLegacy();
   final store = InstanceStore.seeded(storage: instanceStorage);
   await store.restore();
+  session.prepare = () async {
+    await persistence.flush();
+    if (store.hasUnsavedChanges || persistence.degraded) return false;
+    await persistence.load();
+    await store.restore();
+    return !store.hasUnsavedChanges && !persistence.failed;
+  };
+  void syncAccess() => store.setStorageAccessible(session.writable);
+  syncAccess();
+  session.addListener(syncAccess);
+  session.attach();
 
   runApp(
     AggregationUiPrototype(
+      storageSession: session,
       settings: settings,
       profile: profile,
       store: store,
@@ -66,6 +92,7 @@ class AggregationUiPrototype extends StatelessWidget {
     super.key,
     required this.settings,
     required this.profile,
+    this.storageSession,
     this.store,
     this.globalSettings,
     this.persistence,
@@ -73,6 +100,7 @@ class AggregationUiPrototype extends StatelessWidget {
 
   final UiSettings settings;
   final DeviceProfile profile;
+  final StorageSession? storageSession;
   final InstanceStore? store;
   final GlobalSettingsStore? globalSettings;
   final SettingsPersistence? persistence;

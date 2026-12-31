@@ -30,6 +30,8 @@ abstract class InstanceStorage {
 /// and the store stays in memory-only mode, which the UI surfaces.
 class FileInstanceStorage implements InstanceStorage {
   FileInstanceStorage({
+    this.canReadPublic,
+    this.canWritePublic,
     this.path = defaultPath,
     this.legacyPath = defaultLegacyPath,
   });
@@ -43,6 +45,8 @@ class FileInstanceStorage implements InstanceStorage {
   static const String defaultLegacyPath =
       '/data/user/0/com.dsdkwe.aggregation/files/aggregation_ui/instances.json';
 
+  final bool Function()? canReadPublic;
+  final bool Function()? canWritePublic;
   final String path;
 
   /// Old location read as a fallback when [path] has no data yet. Set to null
@@ -51,7 +55,9 @@ class FileInstanceStorage implements InstanceStorage {
 
   @override
   Future<String?> read() async {
-    final String? primary = await _readPath(path);
+    final String? primary = (canReadPublic?.call() ?? true)
+        ? await _readPath(path)
+        : null;
     if (primary != null) {
       return primary;
     }
@@ -80,6 +86,7 @@ class FileInstanceStorage implements InstanceStorage {
   /// deletes the legacy file (it stays readable until the next uninstall
   /// removes it). Returns true when usable data is present in the new root.
   Future<bool> migrateLegacy() async {
+    if (!(canWritePublic?.call() ?? true)) return false;
     final String? legacy = legacyPath;
     if (legacy == null || legacy == path) {
       return false;
@@ -96,9 +103,11 @@ class FileInstanceStorage implements InstanceStorage {
 
   @override
   Future<bool> write(String data) async {
+    if (!(canWritePublic?.call() ?? true)) return false;
     try {
       final File file = File(path);
       await file.parent.create(recursive: true);
+      if (!(canWritePublic?.call() ?? true)) return false;
       await file.writeAsString(data, flush: true);
       return true;
     } catch (_) {
@@ -154,7 +163,15 @@ class InstanceStore extends ChangeNotifier {
 
   /// True when a [storage] is attached and the last write did not fail.
   /// When false the UI must state that changes are memory-only.
-  bool get persistenceAvailable => storage != null && !_writeFailed;
+  bool _accessible = true;
+  bool get hasUnsavedChanges => _writeFailed;
+  bool get persistenceAvailable => storage != null && !_writeFailed && _accessible;
+
+  void setStorageAccessible(bool value) {
+    if (_accessible == value) return;
+    _accessible = value;
+    notifyListeners();
+  }
 
   void select(String id) {
     if (_selectedId == id) {
@@ -295,8 +312,8 @@ class InstanceStore extends ChangeNotifier {
       return;
     }
     storage.write(encode()).then((bool ok) {
-      if (!ok && !_writeFailed) {
-        _writeFailed = true;
+      if (_writeFailed == ok) {
+        _writeFailed = !ok;
         notifyListeners();
       }
     }).catchError((Object _) {

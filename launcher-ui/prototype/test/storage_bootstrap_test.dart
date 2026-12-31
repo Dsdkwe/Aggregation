@@ -4,6 +4,10 @@ import 'package:aggregation_ui_prototype/services/storage_bootstrap.dart';
 import 'package:aggregation_ui_prototype/services/storage_layout.dart';
 import 'package:aggregation_ui_prototype/services/storage_manager.dart';
 import 'package:aggregation_ui_prototype/services/storage_provider.dart';
+import 'package:aggregation_ui_prototype/services/settings_storage.dart';
+import 'package:aggregation_ui_prototype/state/instance_store.dart';
+import 'package:aggregation_ui_prototype/state/storage_session.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Access implements StorageProvider {
@@ -66,5 +70,53 @@ void main() {
     expect(sentinel.readAsStringSync(), 'keep');
     expect(settings.readAsStringSync(), '{}');
     expect(root.listSync(), hasLength(2));
+  });
+
+  test('resume revokes both public writers without touching existing files', () async {
+    final session = StorageSession(bootstrap);
+    addTearDown(session.dispose);
+    access.permission = StoragePermission.granted;
+    await session.refresh();
+    final settings = SettingsStorage(
+      primaryPath: '${root.path}/config/settings.json',
+      fallbackPath: null,
+      canReadPublic: () => session.readable,
+      canWritePublic: () => session.writable,
+    );
+    final instances = FileInstanceStorage(
+      path: '${root.path}/${StorageLayout.indexPath}',
+      legacyPath: null,
+      canReadPublic: () => session.readable,
+      canWritePublic: () => session.writable,
+    );
+    expect((await settings.write('{}')).saved, isTrue);
+    expect(await instances.write('[]'), isTrue);
+    access.permission = StoragePermission.denied;
+    session.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(session.writable, isFalse);
+    await bootstrap.check();
+    expect(session.status?.permission, StoragePermission.denied);
+    expect((await settings.write('changed')).saved, isFalse);
+    expect(await instances.write('changed'), isFalse);
+    expect(await instances.read(), isNull);
+    expect((await settings.read()).hasData, isFalse);
+    expect(File(settings.primaryPath).readAsStringSync(), '{}');
+    expect(File(instances.path).readAsStringSync(), '[]');
+    expect(access.requests, 0);
+  });
+
+  test('a grant cannot bypass restore or unsynced instance changes', () async {
+    final session = StorageSession(bootstrap);
+    addTearDown(session.dispose);
+    await session.refresh();
+    access.permission = StoragePermission.granted;
+    session.prepare = () async => false;
+    await session.refresh(requestAccess: true);
+    expect(session.writable, isFalse);
+    expect(session.error, isNotNull);
+    session.prepare = () async => true;
+    await session.refresh();
+    expect(session.writable, isTrue);
+    expect(access.requests, 1);
   });
 }

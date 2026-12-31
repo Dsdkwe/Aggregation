@@ -71,6 +71,8 @@ class SettingsSaveResult {
 /// neither works.
 class SettingsStorage {
   SettingsStorage({
+    this.canReadPublic,
+    this.canWritePublic,
     this.primaryPath = defaultPrimaryPath,
     this.fallbackPath = defaultFallbackPath,
   });
@@ -85,6 +87,8 @@ class SettingsStorage {
   static const String defaultFallbackPath =
       '/data/user/0/com.dsdkwe.aggregation/files/aggregation_ui/settings.json';
 
+  final bool Function()? canReadPublic;
+  final bool Function()? canWritePublic;
   final String primaryPath;
 
   /// Set to null to disable the fallback (tests do this).
@@ -92,7 +96,9 @@ class SettingsStorage {
 
   /// Reads the public copy first, then the private copy.
   Future<SettingsLoadResult> read() async {
-    final _Probe primary = await _probe(primaryPath);
+    final _Probe primary = (canReadPublic?.call() ?? true)
+        ? await _probe(primaryPath)
+        : const _Probe(false, null, '公共目录不可用');
     if (primary.exists) {
       return SettingsLoadResult(
         raw: primary.raw,
@@ -135,6 +141,14 @@ class SettingsStorage {
   /// The write goes to `<path>.tmp` first and is renamed, so an interrupted
   /// write never leaves a half-written settings file behind.
   Future<SettingsSaveResult> write(String json) async {
+    if (!(canWritePublic?.call() ?? true)) {
+      return SettingsSaveResult(
+        saved: false,
+        location: SettingsLocation.none,
+        path: primaryPath,
+        message: '设置保存失败：公共目录尚不可写，请检查授权或确认已有目录。',
+      );
+    }
     String primaryError;
     try {
       await _writeAtomically(primaryPath, json);
