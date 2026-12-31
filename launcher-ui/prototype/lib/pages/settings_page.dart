@@ -154,7 +154,7 @@ class _SettingsPageState extends State<SettingsPage> {
       return null;
     }
     final String? message = persistence.message;
-    if (message == null) {
+    if (message == null && !persistence.saving) {
       return null;
     }
     final ColorScheme scheme = Theme.of(context).colorScheme;
@@ -173,7 +173,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Row(
         children: <Widget>[
           Icon(
-            persistence.failed
+            persistence.saving ? Icons.schedule : persistence.failed
                 ? Icons.error_outline
                 : Icons.warning_amber_outlined,
             size: 16,
@@ -182,7 +182,7 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(width: GlassScale.s2),
           Expanded(
             child: Text(
-              message,
+              persistence.saving ? '正在保存设置…' : message!,
               style: TextStyle(
                 fontSize: 12,
                 height: 1.3,
@@ -191,7 +191,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           TextButton(
-            onPressed: persistence.clearMessage,
+            onPressed: persistence.saving ? null : persistence.clearMessage,
             child: Text(
               '知道了',
               style: TextStyle(fontSize: 12, color: scheme.onErrorContainer),

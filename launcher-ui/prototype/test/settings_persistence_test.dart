@@ -262,27 +262,30 @@ void main() {
       (WidgetTester tester) async {
     final Directory dir = _tempDir();
     File('${dir.path}/blockedA').writeAsStringSync('x');
-    final SettingsPersistence persistence = SettingsPersistence(
-      storage: SettingsStorage(
-        primaryPath: '${dir.path}/blockedA/settings.json',
-        fallbackPath: null,
-      ),
-    );
-    final UiSettings settings =
-        UiSettings(quality: GlassQuality.lite, persistence: persistence);
-    final GlobalSettingsStore global = GlobalSettingsStore(
-      persistence: persistence,
-    );
-    persistence.bind(
-      uiSection: settings.toJson,
-      globalSection: global.toJson,
-      applyUi: settings.applyJson,
-      applyGlobal: global.applyJson,
-    );
+    late SettingsPersistence persistence;
+    late UiSettings settings;
+    late GlobalSettingsStore global;
     await tester.runAsync<void>(() async {
+      persistence = SettingsPersistence(
+        storage: SettingsStorage(
+          primaryPath: '${dir.path}/blockedA/settings.json',
+          fallbackPath: null,
+        ),
+      );
+      settings =
+          UiSettings(quality: GlassQuality.lite, persistence: persistence);
+      global = GlobalSettingsStore(
+        persistence: persistence,
+      );
+      persistence.bind(
+        uiSection: settings.toJson,
+        globalSection: global.toJson,
+        applyUi: settings.applyJson,
+        applyGlobal: global.applyJson,
+      );
       await persistence.load();
       global.setMemoryMb(4096);
-      await persistence.flush();
+      await persistence.flush().timeout(const Duration(seconds: 10));
     });
     expect(persistence.failed, isTrue, reason: '写入必须真的失败才算失败态');
 
@@ -325,5 +328,12 @@ void main() {
     expect(find.byKey(const Key('settings-storage-banner')), findsOneWidget);
     expect(find.textContaining('设置保存失败'), findsOneWidget);
     expect(tester.takeException(), isNull, reason: '800×220 有横幅也不能溢出');
+    tester.view.physicalSize = const Size(800, 300) * 2.0;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-storage-banner')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-storage-banner')), findsNothing);
   });
 }

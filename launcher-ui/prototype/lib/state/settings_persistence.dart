@@ -137,10 +137,30 @@ class SettingsPersistence extends ChangeNotifier implements SettingsPersistor {
     unawaited(save());
   }
 
-  /// Queues a write. Writes are serialised so an older snapshot can never
-  /// overwrite a newer one.
+  int _pending = 0;
+  bool get saving => _pending > 0;
+
   Future<void> save() {
-    _chain = _chain.then((_) => _writeNow()).catchError((Object _) {});
+    _pending++;
+    _chain = _chain.then((_) async {
+      try {
+        await _writeNow();
+      } catch (error) {
+        failed = true;
+        degraded = false;
+        message = '设置保存失败：$error';
+        if (_pending == 1) {
+          _applyUi?.call(_baselineUi);
+          _applyGlobal?.call(_baselineGlobal);
+        }
+      } finally {
+        _pending--;
+        _notify();
+      }
+    });
+    if (_pending == 1) {
+      _notify();
+    }
     return _chain;
   }
 
@@ -173,10 +193,11 @@ class SettingsPersistence extends ChangeNotifier implements SettingsPersistor {
       degraded = false;
       message = result.message;
       // Never pretend it was saved: put the persisted snapshot back.
-      _applyUi?.call(_baselineUi);
-      _applyGlobal?.call(_baselineGlobal);
+      if (_pending == 1) {
+        _applyUi?.call(_baselineUi);
+        _applyGlobal?.call(_baselineGlobal);
+      }
     }
-    _notify();
   }
 
   void clearMessage() {
