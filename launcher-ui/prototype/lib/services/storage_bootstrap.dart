@@ -12,12 +12,25 @@ class StorageBootstrap {
   final StorageManager manager;
   Future<void> _tail = Future<void>.value();
 
-  Future<StorageStatus> check({bool requestAccess = false}) {
+  Future<StorageStatus> check({bool requestAccess = false, bool adopt = false}) {
     final Future<StorageStatus> result = _tail.then((_) async {
       if (requestAccess) {
         await manager.requestPermission();
       }
       final StorageStatus status = await manager.init();
+      if (adopt && status.health == StorageHealth.needsUserConfirmation &&
+          status.permission == StoragePermission.granted &&
+          status.readable && status.writable) {
+        final String marker = '${manager.rootPath}/${StorageLayout.markerPath}';
+        if (await FileSystemEntity.type(marker, followLinks: false) != FileSystemEntityType.notFound) {
+          throw const FileSystemException('已有目录标记异常，未覆盖，请先备份检查');
+        }
+        final LayoutResult layout = await manager.ensureLayout(adoptExisting: true);
+        if (!layout.ok) {
+          throw FileSystemException(layout.error ?? '无法确认目录');
+        }
+        return manager.init();
+      }
       if (status.permission != StoragePermission.granted ||
           status.health != StorageHealth.uninitialized) {
         return status;

@@ -119,4 +119,28 @@ void main() {
     expect(session.writable, isTrue);
     expect(access.requests, 1);
   });
+  test('explicit adoption preserves existing settings and rechecks the root', () async {
+    access.permission = StoragePermission.granted;
+    final File old = File('${root.path}/config/settings.json');
+    old.parent.createSync(recursive: true);
+    old.writeAsStringSync('original');
+    expect((await bootstrap.check()).health, StorageHealth.needsUserConfirmation);
+    expect(StorageBootstrap.canUsePublicRoot(await bootstrap.check(adopt: true)), isTrue);
+    expect(old.readAsStringSync(), 'original');
+  });
+
+  test('explicit private mode does not create public settings', () async {
+    final File local = File('${root.parent.path}/private/settings.json');
+    final storage = SettingsStorage(
+      primaryPath: '${root.path}/config/settings.json',
+      fallbackPath: local.path,
+      canWritePublic: () => false,
+      usePrivate: () => true,
+    );
+    final result = await storage.write('{}');
+    expect(result.location, SettingsLocation.appPrivateFallback);
+    expect(result.message, contains('卸载后会丢失'));
+    expect(local.readAsStringSync(), '{}');
+    expect(root.existsSync(), isFalse);
+  });
 }

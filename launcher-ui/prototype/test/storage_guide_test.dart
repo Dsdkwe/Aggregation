@@ -1,0 +1,66 @@
+import 'dart:async';
+
+import 'package:aggregation_ui_prototype/glass/glass_quality.dart';
+import 'package:aggregation_ui_prototype/glass/glass_widgets.dart';
+import 'package:aggregation_ui_prototype/pages/storage_guide.dart';
+import 'package:aggregation_ui_prototype/services/storage_bootstrap.dart';
+import 'package:aggregation_ui_prototype/services/storage_manager.dart';
+import 'package:aggregation_ui_prototype/services/storage_provider.dart';
+import 'package:aggregation_ui_prototype/state/storage_session.dart';
+import 'package:aggregation_ui_prototype/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _Check extends StorageBootstrap {
+  _Check() : super(StorageManager());
+  final pending = Completer<StorageStatus>();
+  @override
+  Future<StorageStatus> check({bool requestAccess = false, bool adopt = false}) async {
+    if (requestAccess) return pending.future;
+    return const StorageStatus(rootPath: '/test', permission: StoragePermission.denied,
+      exists: false, readable: false, writable: false, schemaVersion: 0,
+      health: StorageHealth.needsPermission);
+  }
+}
+
+void main() {
+  for (final double height in <double>[220, 300]) {
+    testWidgets('storage guide denial, pending, failure and skip at $height', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(800, height);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final check = _Check();
+      final session = StorageSession(check);
+      addTearDown(session.dispose);
+      await session.refresh();
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAggregationTheme(brightness: Brightness.dark,
+          accent: const Color(0xFFFF7A45), quality: GlassQuality.lite),
+        home: StorageGate(session: session, child: const Text('shell')),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byType(GlassPanel), findsOneWidget);
+      expect(find.textContaining('卸载后会丢失'), findsOneWidget);
+      final action = find.byKey(const Key('storage-guide-action'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pump();
+      expect(tester.widget<FilledButton>(action).onPressed, isNull);
+      expect(find.text('检查中'), findsOneWidget);
+      check.pending.completeError(StateError('probe failed'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('probe failed'), findsOneWidget);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      final skip = find.text('暂不授权');
+      await tester.ensureVisible(skip);
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+      expect(session.privateSelected, isTrue);
+      expect(find.text('shell'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

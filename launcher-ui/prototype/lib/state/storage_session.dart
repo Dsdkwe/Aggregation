@@ -17,6 +17,7 @@ class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
   bool _attached = false;
   int _generation = 0;
   bool checking = false;
+  bool privateSelected = false;
   bool _disposed = false;
   bool _ready = false;
   bool get readable => _status?.permission == StoragePermission.granted &&
@@ -42,14 +43,14 @@ class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> refresh({bool requestAccess = false}) async {
+  Future<void> refresh({bool requestAccess = false, bool adopt = false}) async {
     if (_disposed) return;
     final int generation = ++_generation;
     checking = true;
     error = null;
     notifyListeners();
     try {
-      final StorageStatus next = await bootstrap.check(requestAccess: requestAccess);
+      final StorageStatus next = await bootstrap.check(requestAccess: requestAccess, adopt: adopt);
       if (generation != _generation) return;
       _status = next;
       if (!StorageBootstrap.canUsePublicRoot(next)) {

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'glass/glass_engine.dart';
 import 'glass/glass_quality.dart';
 import 'pages/home_shell.dart';
+import 'pages/storage_guide.dart';
 import 'services/settings_storage.dart';
 import 'services/storage_bootstrap.dart';
 import 'services/storage_manager.dart';
@@ -34,6 +35,7 @@ Future<void> main() async {
   await session.refresh();
   final SettingsPersistence persistence = SettingsPersistence(
     storage: SettingsStorage(
+      usePrivate: () => session.privateSelected,
       canReadPublic: () => session.readable,
       canWritePublic: () => session.writable,
     ),
@@ -124,12 +126,15 @@ class AggregationUiPrototype extends StatelessWidget {
             accent: settings.accent,
             quality: settings.quality,
           ),
-          home: HomeShell(
-            settings: settings,
-            profile: profile,
-            store: store,
-            globalSettings: globalSettings,
-            persistence: persistence,
+          home: StorageGate(
+            session: storageSession,
+            child: HomeShell(
+              settings: settings,
+              profile: profile,
+              store: store,
+              globalSettings: globalSettings,
+              persistence: persistence,
+            ),
           ),
         );
       },

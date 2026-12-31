@@ -71,6 +71,7 @@ class SettingsSaveResult {
 /// neither works.
 class SettingsStorage {
   SettingsStorage({
+    this.usePrivate,
     this.canReadPublic,
     this.canWritePublic,
     this.primaryPath = defaultPrimaryPath,
@@ -87,6 +88,7 @@ class SettingsStorage {
   static const String defaultFallbackPath =
       '/data/user/0/com.dsdkwe.aggregation/files/aggregation_ui/settings.json';
 
+  final bool Function()? usePrivate;
   final bool Function()? canReadPublic;
   final bool Function()? canWritePublic;
   final String primaryPath;
@@ -141,6 +143,28 @@ class SettingsStorage {
   /// The write goes to `<path>.tmp` first and is renamed, so an interrupted
   /// write never leaves a half-written settings file behind.
   Future<SettingsSaveResult> write(String json) async {
+    if (usePrivate?.call() ?? false) {
+      final String? target = fallbackPath;
+      try {
+        if (target == null || target == primaryPath) {
+          throw const FileSystemException('私有目录不可用');
+        }
+        await _writeAtomically(target, json);
+        return SettingsSaveResult(
+          saved: true,
+          location: SettingsLocation.appPrivateFallback,
+          path: target,
+          message: '设置已保存到应用私有目录，卸载后会丢失',
+        );
+      } catch (e) {
+        return SettingsSaveResult(
+          saved: false,
+          location: SettingsLocation.none,
+          path: target ?? primaryPath,
+          message: '设置保存失败：$e',
+        );
+      }
+    }
     if (!(canWritePublic?.call() ?? true)) {
       return SettingsSaveResult(
         saved: false,
