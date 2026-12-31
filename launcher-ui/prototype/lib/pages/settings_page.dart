@@ -1,3 +1,5 @@
+import '../state/storage_session.dart';
+import 'storage_controls.dart';
 import 'package:flutter/material.dart';
 
 import '../glass/glass_engine.dart';
@@ -45,6 +47,7 @@ class SettingsPage extends StatefulWidget {
     this.jvmArguments,
     this.graphicsBackend,
     this.drivers,
+    this.storageSession,
     this.persistence,
   });
 
@@ -73,6 +76,7 @@ class SettingsPage extends StatefulWidget {
 
   /// ROUND3 stage 1 persistence. When omitted the page shows no storage banner
   /// (widget tests keep working with no file on disk).
+  final StorageSession? storageSession;
   final SettingsPersistence? persistence;
 
   static const List<Color> accents = <Color>[
@@ -426,6 +430,8 @@ class _SettingsPageState extends State<SettingsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        if (widget.storageSession != null)
+          StorageControls(session: widget.storageSession!, persistence: widget.persistence),
         const SettingsSectionTitle('启动器'),
         const UnwiredBadge(),
         const SizedBox(height: GlassScale.s2),

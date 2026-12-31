@@ -1,3 +1,4 @@
+import '../state/storage_session.dart';
 import 'package:flutter/material.dart';
 
 import '../glass/glass_quality.dart';
@@ -26,6 +27,7 @@ class HomeShell extends StatefulWidget {
     required this.profile,
     this.store,
     this.globalSettings,
+    this.storageSession,
     this.persistence,
   });
 
@@ -41,6 +43,7 @@ class HomeShell extends StatefulWidget {
 
   /// ROUND3 stage 1: settings persistence (storage banner source). Omitted →
   /// no banner (widget tests keep working without any file).
+  final StorageSession? storageSession;
   final SettingsPersistence? persistence;
 
   @override
@@ -104,6 +107,7 @@ class _HomeShellState extends State<HomeShell> {
         settings: widget.settings,
         profile: widget.profile,
         globalSettings: _globalSettings,
+        storageSession: widget.storageSession,
         persistence: widget.persistence,
       ),
     ];

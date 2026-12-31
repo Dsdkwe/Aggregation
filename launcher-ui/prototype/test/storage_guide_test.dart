@@ -1,3 +1,4 @@
+import 'package:aggregation_ui_prototype/pages/storage_controls.dart';
 import 'dart:async';
 
 import 'package:aggregation_ui_prototype/glass/glass_quality.dart';
@@ -24,6 +25,7 @@ class _Check extends StorageBootstrap {
 }
 
 void main() {
+  storageControlsTests();
   for (final double height in <double>[220, 300]) {
     testWidgets('storage guide denial, pending, failure and skip at $height', (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -60,6 +62,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(session.privateSelected, isTrue);
       expect(find.text('shell'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
+
+void storageControlsTests() {
+  for (final height in <double>[220, 300]) {
+    testWidgets('storage controls report and retry access at $height', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(800, height);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final check = _Check();
+      final session = StorageSession(check);
+      addTearDown(session.dispose);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+        child: SizedBox(width: 420, child: StorageControls(session: session)),
+      ))));
+      expect(find.text('所有文件权限：未知'), findsOneWidget);
+      final retry = find.byKey(const Key('storage-recheck'));
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.text('所有文件权限：未授权'), findsOneWidget);
+      final request = find.text('前往授权');
+      await tester.ensureVisible(request);
+      await tester.tap(request);
+      await tester.pump();
+      expect(tester.widget<TextButton>(retry).onPressed, isNull);
+      expect(find.text('正在检查存储…'), findsOneWidget);
+      check.pending.completeError(StateError('access failure'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('access failure'), findsOneWidget);
+      session.privateSelected = true;
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.text('设置写入：应用私有目录'), findsOneWidget);
+      expect(find.textContaining('卸载后会丢失'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

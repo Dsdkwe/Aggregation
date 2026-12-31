@@ -129,6 +129,7 @@ class AggregationUiPrototype extends StatelessWidget {
           home: StorageGate(
             session: storageSession,
             child: HomeShell(
+              storageSession: storageSession,
               settings: settings,
               profile: profile,
               store: store,
