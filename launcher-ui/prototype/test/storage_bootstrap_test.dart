@@ -1,0 +1,70 @@
+import 'dart:io';
+
+import 'package:aggregation_ui_prototype/services/storage_bootstrap.dart';
+import 'package:aggregation_ui_prototype/services/storage_layout.dart';
+import 'package:aggregation_ui_prototype/services/storage_manager.dart';
+import 'package:aggregation_ui_prototype/services/storage_provider.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _Access implements StorageProvider {
+  _Access(this.path);
+  final String path;
+  StoragePermission permission = StoragePermission.unknown;
+  int requests = 0;
+  @override
+  String defaultRootPath() => path;
+  @override
+  Future<StoragePermission> current() async => permission;
+  @override
+  Future<StoragePermission> request() async {
+    requests++;
+    return StoragePermission.granted;
+  }
+}
+
+void main() {
+  late Directory root;
+  late _Access access;
+  late StorageBootstrap bootstrap;
+  setUp(() {
+    final Directory tmp = Directory.systemTemp.createTempSync('agg_boot_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    root = Directory('${tmp.path}/Aggregation');
+    access = _Access(root.path);
+    bootstrap = StorageBootstrap(StorageManager(provider: access));
+  });
+
+  test('unknown and denied access never create the root or trust a stale grant', () async {
+    expect(StorageBootstrap.canUsePublicRoot(await bootstrap.check()), isFalse);
+    expect(access.requests, 0);
+    access.permission = StoragePermission.denied;
+    final StorageStatus status = await bootstrap.check(requestAccess: true);
+    expect(status.permission, StoragePermission.denied);
+    expect(access.requests, 1);
+    expect(root.existsSync(), isFalse);
+  });
+
+  test('concurrent checks initialize once and recheck after revocation', () async {
+    access.permission = StoragePermission.granted;
+    final List<StorageStatus> states = await Future.wait(<Future<StorageStatus>>[
+      bootstrap.check(), bootstrap.check(),
+    ]);
+    expect(states.every(StorageBootstrap.canUsePublicRoot), isTrue);
+    expect(File('${root.path}/${StorageLayout.markerPath}').existsSync(), isTrue);
+    access.permission = StoragePermission.denied;
+    expect(StorageBootstrap.canUsePublicRoot(await bootstrap.check()), isFalse);
+  });
+
+  test('unmarked settings and pre-existing probe file survive probing', () async {
+    access.permission = StoragePermission.granted;
+    final File settings = File('${root.path}/config/settings.json');
+    settings.parent.createSync(recursive: true);
+    settings.writeAsStringSync('{}');
+    final File sentinel = File('${root.path}/.aggregation_write_probe');
+    sentinel.writeAsStringSync('keep');
+    expect((await bootstrap.check()).health, StorageHealth.needsUserConfirmation);
+    expect(sentinel.readAsStringSync(), 'keep');
+    expect(settings.readAsStringSync(), '{}');
+    expect(root.listSync(), hasLength(2));
+  });
+}

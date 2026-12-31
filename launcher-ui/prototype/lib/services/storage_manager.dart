@@ -652,12 +652,23 @@ class StorageManager {
   }
 
   Future<bool> _probeWritable() async {
-    final File probe = File('$rootPath/.aggregation_write_probe');
+    Directory? temp;
     try {
+      temp = await Directory(rootPath).createTemp('.aggregation_probe_');
+      final File probe = File('${temp.path}/check');
       await probe.writeAsString('probe', flush: true);
+      final bool valid = await probe.readAsString() == 'probe';
       await probe.delete();
-      return true;
-    } catch (_) {
+      await temp.delete();
+      return valid;
+    } on FileSystemException {
+      if (temp != null) {
+        try {
+          await temp.delete();
+        } on FileSystemException {
+          // Never recursively remove unexpected files from shared storage.
+        }
+      }
       return false;
     }
   }
