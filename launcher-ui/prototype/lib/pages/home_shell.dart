@@ -4,6 +4,7 @@ import '../glass/glass_quality.dart';
 import '../glass/glass_widgets.dart';
 import '../state/global_settings_store.dart';
 import '../state/instance_store.dart';
+import '../state/settings_persistence.dart';
 import '../state/ui_settings.dart';
 import '../theme/layout_metrics.dart';
 import '../widgets/glass_page_background.dart';
@@ -25,6 +26,7 @@ class HomeShell extends StatefulWidget {
     required this.profile,
     this.store,
     this.globalSettings,
+    this.persistence,
   });
 
   final UiSettings settings;
@@ -36,6 +38,10 @@ class HomeShell extends StatefulWidget {
 
   /// ROUND3 stage 3: global settings store. Omitted → memory-only fallback.
   final GlobalSettingsStore? globalSettings;
+
+  /// ROUND3 stage 1: settings persistence (storage banner source). Omitted →
+  /// no banner (widget tests keep working without any file).
+  final SettingsPersistence? persistence;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -98,6 +104,7 @@ class _HomeShellState extends State<HomeShell> {
         settings: widget.settings,
         profile: widget.profile,
         globalSettings: _globalSettings,
+        persistence: widget.persistence,
       ),
     ];
 

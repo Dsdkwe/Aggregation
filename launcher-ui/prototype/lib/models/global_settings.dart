@@ -238,4 +238,80 @@ class GlobalSettings {
         adbEnabled,
         rootEnabled,
       );
+
+  /// Serialised form written into `settings.json` → `global`.
+  ///
+  /// Enums are stored by [Enum.name] (stable across label rewrites); the
+  /// environment variables become `[{name, value}]`.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'confirmBeforeLaunch': confirmBeforeLaunch,
+        'javaMajor': javaMajor,
+        'memoryMb': memoryMb,
+        'jvmArgs': jvmArgs,
+        'envVars': <Map<String, Object?>>[
+          for (final GlobalEnvVar item in envVars)
+            <String, Object?>{'name': item.name, 'value': item.value},
+        ],
+        'graphicsBackend': graphicsBackend.name,
+        'vulkanStrategy': vulkanStrategy.name,
+        'driverChoice': driverChoice.name,
+        'upscalingMode': upscalingMode.name,
+        'frameGenerationMode': frameGenerationMode.name,
+        'performancePolicy': performancePolicy.name,
+        'mouseTouchPreset': mouseTouchPreset.name,
+        'adbEnabled': adbEnabled,
+        'rootEnabled': rootEnabled,
+      };
+
+  /// Reads a persisted `global` section.
+  ///
+  /// Missing keys and unknown enum names keep the default value instead of
+  /// throwing: a hand-edited or older document must never crash the launcher.
+  static GlobalSettings fromJson(Map<String, Object?> json) {
+    const GlobalSettings defaults = GlobalSettings();
+    final Object? rawJava = json['javaMajor'];
+    final Object? rawMemory = json['memoryMb'];
+    final Object? rawArgs = json['jvmArgs'];
+    final Object? rawConfirm = json['confirmBeforeLaunch'];
+    final Object? rawAdb = json['adbEnabled'];
+    final Object? rawRoot = json['rootEnabled'];
+    final List<GlobalEnvVar> envVars = <GlobalEnvVar>[];
+    final Object? rawEnv = json['envVars'];
+    if (rawEnv is List) {
+      for (final Object? entry in rawEnv) {
+        if (entry is Map) {
+          final Object? name = entry['name'];
+          final Object? value = entry['value'];
+          if (name is String && value is String && GlobalEnvVar.isValidName(name)) {
+            envVars.add(GlobalEnvVar(name, value));
+          }
+        }
+      }
+    }
+    return GlobalSettings(
+      confirmBeforeLaunch: rawConfirm is bool ? rawConfirm : defaults.confirmBeforeLaunch,
+      javaMajor: rawJava is int ? rawJava : defaults.javaMajor,
+      memoryMb: rawMemory is int ? rawMemory : defaults.memoryMb,
+      jvmArgs: rawArgs is String ? rawArgs : defaults.jvmArgs,
+      envVars: List<GlobalEnvVar>.unmodifiable(envVars),
+      graphicsBackend: _enumByName(GraphicsBackend.values, json['graphicsBackend'], defaults.graphicsBackend),
+      vulkanStrategy: _enumByName(VulkanStrategy.values, json['vulkanStrategy'], defaults.vulkanStrategy),
+      driverChoice: _enumByName(DriverChoice.values, json['driverChoice'], defaults.driverChoice),
+      upscalingMode: _enumByName(ScaleMode.values, json['upscalingMode'], defaults.upscalingMode),
+      frameGenerationMode: _enumByName(ScaleMode.values, json['frameGenerationMode'], defaults.frameGenerationMode),
+      performancePolicy: _enumByName(PerformancePolicy.values, json['performancePolicy'], defaults.performancePolicy),
+      mouseTouchPreset: _enumByName(MouseTouchPreset.values, json['mouseTouchPreset'], defaults.mouseTouchPreset),
+      adbEnabled: rawAdb is bool ? rawAdb : defaults.adbEnabled,
+      rootEnabled: rawRoot is bool ? rawRoot : defaults.rootEnabled,
+    );
+  }
+
+  static T _enumByName<T extends Enum>(List<T> values, Object? raw, T fallback) {
+    for (final T value in values) {
+      if (value.name == raw) {
+        return value;
+      }
+    }
+    return fallback;
+  }
 }

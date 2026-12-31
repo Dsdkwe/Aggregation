@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'glass/glass_engine.dart';
 import 'glass/glass_quality.dart';
 import 'pages/home_shell.dart';
+import 'state/global_settings_store.dart';
 import 'state/instance_store.dart';
+import 'state/settings_persistence.dart';
 import 'state/ui_settings.dart';
 import 'theme/app_theme.dart';
 
@@ -20,7 +22,24 @@ Future<void> main() async {
   await GlassEngine.instance.warmup();
 
   final profile = await DeviceProbe.probe();
-  final settings = UiSettings(quality: pickGlassQuality(profile));
+
+  // ROUND3 stage 1: one settings document (`<root>/config/settings.json`).
+  // Reading happens before the first frame so the UI never flashes defaults
+  // the user already changed; a failed read / write is reported, never hidden.
+  final SettingsPersistence persistence = SettingsPersistence();
+  final settings = UiSettings(
+    quality: pickGlassQuality(profile),
+    persistence: persistence,
+  );
+  final GlobalSettingsStore globalSettings =
+      GlobalSettingsStore(persistence: persistence);
+  persistence.bind(
+    uiSection: settings.toJson,
+    globalSection: globalSettings.toJson,
+    applyUi: settings.applyJson,
+    applyGlobal: globalSettings.applyJson,
+  );
+  await persistence.load();
 
   // ROUND3: instance configuration store. A missing / unwritable file simply
   // leaves the app in memory-only mode, which the instance tab states.
@@ -32,7 +51,13 @@ Future<void> main() async {
   await store.restore();
 
   runApp(
-    AggregationUiPrototype(settings: settings, profile: profile, store: store),
+    AggregationUiPrototype(
+      settings: settings,
+      profile: profile,
+      store: store,
+      globalSettings: globalSettings,
+      persistence: persistence,
+    ),
   );
 }
 
@@ -42,11 +67,15 @@ class AggregationUiPrototype extends StatelessWidget {
     required this.settings,
     required this.profile,
     this.store,
+    this.globalSettings,
+    this.persistence,
   });
 
   final UiSettings settings;
   final DeviceProfile profile;
   final InstanceStore? store;
+  final GlobalSettingsStore? globalSettings;
+  final SettingsPersistence? persistence;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +96,13 @@ class AggregationUiPrototype extends StatelessWidget {
             accent: settings.accent,
             quality: settings.quality,
           ),
-          home: HomeShell(settings: settings, profile: profile, store: store),
+          home: HomeShell(
+            settings: settings,
+            profile: profile,
+            store: store,
+            globalSettings: globalSettings,
+            persistence: persistence,
+          ),
         );
       },
     );

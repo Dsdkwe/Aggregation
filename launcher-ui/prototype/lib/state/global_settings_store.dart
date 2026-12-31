@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/global_settings.dart';
+import 'settings_persistence.dart';
 
 /// Global settings state (ROUND3 stage 3).
 ///
@@ -11,13 +12,32 @@ import '../models/global_settings.dart';
 /// plugin host, or any ADB / Root probe. The permission strings are constant
 /// 未接入 labels on purpose — the app never pretends it detected a device state.
 class GlobalSettingsStore extends ChangeNotifier {
-  GlobalSettingsStore({GlobalSettings? initial})
-      : _value = initial ?? const GlobalSettings();
+  GlobalSettingsStore({GlobalSettings? initial, SettingsPersistor? persistence})
+      : _value = initial ?? const GlobalSettings(),
+        _persistence = persistence;
+
+  final SettingsPersistor? _persistence;
 
   GlobalSettings _value;
   String? _errorMessage;
 
   GlobalSettings get value => _value;
+
+  /// The persistence layer attached to this store (null in widget tests).
+  SettingsPersistor? get persistence => _persistence;
+
+  /// Serialised form written into `settings.json` → `global`.
+  Map<String, Object?> toJson() => _value.toJson();
+
+  /// Applies a persisted `global` section. Never saves (load / rollback path).
+  void applyJson(Map<String, Object?> json) {
+    final GlobalSettings next = GlobalSettings.fromJson(json);
+    if (next == _value) {
+      return;
+    }
+    _value = next;
+    notifyListeners();
+  }
 
   /// Last local validation error (e.g. a bad environment variable name).
   String? get errorMessage => _errorMessage;
@@ -43,6 +63,7 @@ class GlobalSettingsStore extends ChangeNotifier {
     }
     _value = next;
     notifyListeners();
+    _persistence?.requestSave();
   }
 
   void setConfirmBeforeLaunch(bool value) =>
@@ -105,6 +126,7 @@ class GlobalSettingsStore extends ChangeNotifier {
     _errorMessage = null;
     _value = _value.copyWith(envVars: List<GlobalEnvVar>.unmodifiable(next));
     notifyListeners();
+    _persistence?.requestSave();
     return true;
   }
 
@@ -119,6 +141,7 @@ class GlobalSettingsStore extends ChangeNotifier {
     }
     _value = _value.copyWith(envVars: List<GlobalEnvVar>.unmodifiable(next));
     notifyListeners();
+    _persistence?.requestSave();
     return true;
   }
 
@@ -127,5 +150,6 @@ class GlobalSettingsStore extends ChangeNotifier {
     _errorMessage = null;
     _value = const GlobalSettings();
     notifyListeners();
+    _persistence?.requestSave();
   }
 }

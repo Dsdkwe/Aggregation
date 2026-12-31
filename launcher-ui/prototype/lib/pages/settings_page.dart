@@ -11,6 +11,7 @@ import '../state/global_settings_store.dart';
 import '../state/graphics_backend_store.dart';
 import '../state/java_runtime_store.dart';
 import '../state/jvm_arguments_store.dart';
+import '../state/settings_persistence.dart';
 import '../state/ui_settings.dart';
 import '../theme/glass_role.dart';
 import '../theme/glass_tokens.dart';
@@ -44,6 +45,7 @@ class SettingsPage extends StatefulWidget {
     this.jvmArguments,
     this.graphicsBackend,
     this.drivers,
+    this.persistence,
   });
 
   final UiSettings settings;
@@ -68,6 +70,10 @@ class SettingsPage extends StatefulWidget {
   /// ROUND3 stage 3 store. When omitted the page owns a memory-only fallback
   /// so the frozen ROUND2 widget tests keep working unchanged.
   final GlobalSettingsStore? globalSettings;
+
+  /// ROUND3 stage 1 persistence. When omitted the page shows no storage banner
+  /// (widget tests keep working with no file on disk).
+  final SettingsPersistence? persistence;
 
   static const List<Color> accents = <Color>[
     Color(0xFF3D7BFF),
@@ -107,8 +113,98 @@ class _SettingsPageState extends State<SettingsPage> {
   DriverStore get _driverStore =>
       widget.drivers ?? (_fallbackDrivers ??= DriverStore());
 
+  String? _lastStorageMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastStorageMessage = widget.persistence?.message;
+    widget.persistence?.addListener(_onPersistenceChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.persistence != widget.persistence) {
+      oldWidget.persistence?.removeListener(_onPersistenceChanged);
+      _lastStorageMessage = widget.persistence?.message;
+      widget.persistence?.addListener(_onPersistenceChanged);
+    }
+  }
+
+  /// Surfaces a *new* storage problem once; the banner keeps the last one.
+  void _onPersistenceChanged() {
+    final SettingsPersistence? persistence = widget.persistence;
+    if (persistence == null || !mounted) {
+      return;
+    }
+    final String? message = persistence.message;
+    if (message != null && message != _lastStorageMessage) {
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(message)));
+    }
+    _lastStorageMessage = message;
+  }
+
+  /// Honest storage status row: shown only when the last read / write really
+  /// failed or fell back to the app-private directory.
+  Widget? _storageBanner(BuildContext context) {
+    final SettingsPersistence? persistence = widget.persistence;
+    if (persistence == null) {
+      return null;
+    }
+    final String? message = persistence.message;
+    if (message == null) {
+      return null;
+    }
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const Key('settings-storage-banner'),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: GlassScale.s3),
+      padding: const EdgeInsets.symmetric(
+        horizontal: GlassScale.s3,
+        vertical: GlassScale.s2,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(GlassScale.rXs),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            persistence.failed
+                ? Icons.error_outline
+                : Icons.warning_amber_outlined,
+            size: 16,
+            color: scheme.onErrorContainer,
+          ),
+          const SizedBox(width: GlassScale.s2),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.3,
+                color: scheme.onErrorContainer,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: persistence.clearMessage,
+            child: Text(
+              '知道了',
+              style: TextStyle(fontSize: 12, color: scheme.onErrorContainer),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    widget.persistence?.removeListener(_onPersistenceChanged);
     _fallbackStore?.dispose();
     _fallbackJavaRuntime?.dispose();
     _fallbackJvmArguments?.dispose();
@@ -155,9 +251,22 @@ class _SettingsPageState extends State<SettingsPage> {
             role: GlassRole.panel,
             padding: const EdgeInsets.all(GlassScale.cardPad),
             child: ListenableBuilder(
-              listenable: _store,
-              builder: (BuildContext context, _) =>
-                  SingleChildScrollView(child: _content(context)),
+              listenable: Listenable.merge(<Listenable?>[
+                _store,
+                widget.persistence,
+              ]),
+              builder: (BuildContext context, _) {
+                final Widget? banner = _storageBanner(context);
+                if (banner == null) {
+                  return SingleChildScrollView(child: _content(context));
+                }
+                return SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[banner, _content(context)],
+                  ),
+                );
+              },
             ),
           ),
         ),
