@@ -84,4 +84,44 @@ void main() {
     expect((await recovery.inspect()).state, IndexCondition.normal);
     expect(recovery.index.readAsStringSync(), raw);
   });
+  test('append only after approval, preserve order, selection and unknown fields', () async {
+    final old = {'id': 'virtual', 'name': '保留', 'custom': 123};
+    final raw = jsonEncode({'schemaVersion': 1, 'selectedId': 'virtual', 'custom': 'unknown', 'instances': [old]});
+    recovery.index.writeAsStringSync(raw);
+    await session.refresh();
+    final plan = session.review!;
+    expect(session.indexWritable, isFalse);
+    expect(plan.merging, isTrue);
+    expect(plan.indexOnly, ['virtual']);
+    expect(recovery.index.readAsStringSync(), raw);
+    final backup = await recovery.rebuild(plan, () => true);
+    expect(File(backup!).readAsStringSync(), raw);
+    final doc = jsonDecode(recovery.index.readAsStringSync());
+    expect(doc['selectedId'], 'virtual');
+    expect(doc['custom'], 'unknown');
+    expect(doc['instances'][0], old);
+    expect(doc['instances'][1]['id'], 'fabric');
+    final after = await recovery.inspect();
+    expect(after.blocked, isFalse);
+    expect(after.indexOnly, ['virtual']);
+    expect(after.entries, isEmpty);
+  });
+  test('unreadable or partial directory list cannot drive an append', () async {
+    final raw = jsonEncode({'instances': []});
+    recovery.index.writeAsStringSync(raw);
+    final ready = await recovery.inspect();
+    Directory('${meta.parent.parent.path}/partial').createSync();
+    final partial = await recovery.inspect();
+    expect(partial.skipped, 1);
+    expect(partial.repairable, isFalse);
+    expect(partial.blocked, isTrue);
+    await expectLater(recovery.rebuild(ready, () => true), throwsStateError);
+    expect(recovery.index.readAsStringSync(), raw);
+  });
+  test('registered folder does not require metadata, unsafe ids rejected', () async {
+    recovery.index.writeAsStringSync(jsonEncode({'instances': [{'id': 'fabric'}]}));
+    meta.deleteSync();
+    expect((await recovery.inspect()).blocked, isFalse);
+    expect(IndexRecovery.classify(utf8.encode(jsonEncode({'instances': [{'id': 'some/path'}]}))), IndexCondition.damaged);
+  });
 }
