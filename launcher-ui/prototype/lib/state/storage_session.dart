@@ -1,3 +1,4 @@
+import '../services/index_recovery.dart';
 import 'dart:async';
 import 'dart:io';
 import '../services/settings_transfer.dart';
@@ -10,7 +11,39 @@ import '../services/storage_provider.dart';
 
 /// One app-lifetime access decision shared by settings and instance storage.
 class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
-  StorageSession(this.bootstrap, {this.transfer, this.preference});
+  StorageSession(this.bootstrap, {this.transfer, this.preference, this.recovery});
+  final IndexRecovery? recovery;
+  IndexReview? review;
+  String? repairReport;
+  bool repairing = false;
+  bool Function()? dirtyInstances;
+  Future<bool> Function()? reloadIndex;
+  bool get indexWritable => writable && (recovery == null || review?.blocked == false);
+
+  Future<void> repairIndex(IndexReview plan) async {
+    if (!writable || !identical(plan, review) || !plan.repairable || recovery == null) return;
+    checking = transferring = repairing = true;
+    repairReport = null;
+    error = null;
+    notifyListeners();
+    try {
+      final status = await bootstrap.check();
+      if (!StorageBootstrap.canUsePublicRoot(status)) throw StateError('公共目录不可用');
+      final backup = await recovery!.rebuild(plan,
+          () => !_disposed && !_recheck && !(dirtyInstances?.call() ?? false));
+      if (_disposed) return;
+      if (dirtyInstances?.call() == true || await reloadIndex?.call() != true) {
+        throw StateError('索引已写入，未能重新载入，请重新启动');
+      }
+      repairReport = '已恢复 ${plan.entries.length} 个实例' + (backup == null ? '' : '，原索引备份：$backup');
+    } catch (e) {
+      repairReport = '恢复未完成：$e';
+    } finally {
+      transferring = repairing = checking = _recheck = false;
+    }
+    if (!_disposed) await refresh();
+  }
+
   final File? preference;
   Future<void> selectPrivate() async {
     if (_status?.permission != StoragePermission.denied || checking) return;
@@ -127,6 +160,14 @@ class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
           privateSelected = false;
         }
         if (generation != _generation) return;
+      }
+      final previous = review;
+      review = null;
+      if (StorageBootstrap.canUsePublicRoot(next) && recovery != null) {
+        final scan = await recovery!.inspect();
+        if (generation != _generation) return;
+        review = scan;
+        if (previous?.blocked == true && !scan.blocked) _ready = false;
       }
       _status = next;
       pair = null;

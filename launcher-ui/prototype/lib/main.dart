@@ -1,3 +1,5 @@
+import 'services/index_recovery.dart';
+import 'services/storage_layout.dart';
 import 'pages/permissions.dart';
 import 'dart:io';
 import 'services/settings_transfer.dart';
@@ -48,6 +50,7 @@ Future<void> startLauncher(DeviceProfile profile, bool skipStorage) async {
   // Reading happens before the first frame so the UI never flashes defaults
   // the user already changed; a failed read / write is reported, never hidden.
   final session = StorageSession(StorageBootstrap(StorageManager()),
+      recovery: IndexRecovery(StorageLayout.defaultRootPath),
       preference: File('${SettingsStorage.defaultFallbackPath}.mode'),
       transfer: SettingsTransfer(File(SettingsStorage.defaultPrimaryPath),
           File(SettingsStorage.defaultFallbackPath)));
@@ -78,14 +81,21 @@ Future<void> startLauncher(DeviceProfile profile, bool skipStorage) async {
   // leaves the app in memory-only mode, which the instance tab states.
   final FileInstanceStorage instanceStorage = FileInstanceStorage(
     canReadPublic: () => session.readable,
-    canWritePublic: () => session.writable,
+    canWritePublic: () => session.indexWritable,
   );
   // ROUND3: a pre-ROUND3 index living in the app-private directory is copied
   // into the shared root once; the legacy file is never written to or deleted.
-  if (session.writable) await instanceStorage.migrateLegacy();
+  if (session.indexWritable) await instanceStorage.migrateLegacy();
   final store = InstanceStore.seeded(storage: instanceStorage);
   await store.restore();
   session.flush = persistence.flush;
+  session.dirtyInstances = () => store.hasUnsavedChanges;
+  session.reloadIndex = () async {
+    final expected = session.review!.entries;
+    await store.restore();
+    return !store.hasUnsavedChanges && store.instances.length == expected.length &&
+        expected.every((row) => store.instances.any((i) => i.id == row['id'] && i.name == row['name']));
+  };
   session.prepare = () async {
     await persistence.flush();
     if (store.hasUnsavedChanges) return false;
@@ -93,7 +103,7 @@ Future<void> startLauncher(DeviceProfile profile, bool skipStorage) async {
     await store.restore();
     return !store.hasUnsavedChanges && !persistence.failed;
   };
-  void syncAccess() => store.setStorageAccessible(session.writable);
+  void syncAccess() => store.setStorageAccessible(session.indexWritable);
   syncAccess();
   session.addListener(syncAccess);
   session.attach();

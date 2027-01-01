@@ -24,6 +24,7 @@ class StorageControls extends StatelessWidget {
         final granted = access == StoragePermission.granted;
         final permission = granted ? '已授权' : access == StoragePermission.denied ? '未授权' : '未知';
         final adopt = status?.health == StorageHealth.needsUserConfirmation;
+        final review = session.review;
         final pair = session.pair;
         final conflict = pair?.needsChoice ?? false;
         final target = conflict ? '暂停写入' : session.privateSelected ? '应用私有目录' :
@@ -33,13 +34,34 @@ class StorageControls extends StatelessWidget {
           children: [
             Text('存储管理', style: Theme.of(context).textTheme.titleMedium),
             Text(session.bootstrap.manager.rootPath),
-            if (busy) Text(session.transferring ? '正在校验并迁移设置…' : '正在检查存储…') else ...[
+            if (busy) Text(session.repairing ? '正在备份和重建索引…' : session.transferring ? '正在校验并迁移设置…' : '正在检查存储…') else ...[
               Text('所有文件权限：$permission'),
               Text(granted && status != null
                   ? '目录探测：${status.readable ? '可读' : '不可读'} · ${status.writable ? '可写' : '不可写'}'
                   : '目录探测：未验证'),
               Text('设置写入：$target'),
               if (local && !conflict) const Text('私有设置卸载后会丢失。尚未执行迁移，请勿卸载。'),
+              if (session.repairReport != null) Text(session.repairReport!),
+              if (review != null && review.blocked) ...[
+                Text(review.summary),
+                Text('可识别：${review.entries.length}，未识别：${review.skipped}。仅从 instance.json 恢复，无法找回仅保存在旧索引中的配置。'),
+                if (review.repairable) ...[
+                  Text(review.entries.take(5).map((row) => row['name']).join('、')),
+                  FilledButton(
+                    onPressed: locked || !session.writable ? null : () async {
+                      final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+                        scrollable: true,
+                        title: const Text('确认重建实例索引？'),
+                        content: Text('将写入 ${review.entries.length} 个实例，已有损坏索引会先备份。仅存在于旧索引的记录不会合并，当前实例选择也将重置。'),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认重建')),
+                        ],
+                      ));
+                      if (ok == true && context.mounted) await session.repairIndex(review);
+                    }, child: const Text('重建实例索引')),
+                ] else const Text('无法安全重建，请检查原始文件后重新检测。'),
+              ],
               if (pair != null) Text(pair.description),
               if (pair != null && conflict) ...[
                 const Text('选择后使用公共目录。原私有文件将归档；替换已有公共设置前会备份。'),
