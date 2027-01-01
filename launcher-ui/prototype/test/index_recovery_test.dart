@@ -124,4 +124,47 @@ void main() {
     expect((await recovery.inspect()).blocked, isFalse);
     expect(IndexRecovery.classify(utf8.encode(jsonEncode({'instances': [{'id': 'some/path'}]}))), IndexCondition.damaged);
   });
+  test('last permission check aborts replacement and preserves world', () async {
+    final world = File('${meta.parent.path}/level.dat')..writeAsBytesSync([1, 2, 3]);
+    final before = meta.readAsBytesSync();
+    recovery.index.writeAsStringSync('broken');
+    final plan = await recovery.inspect();
+    var checks = 0;
+    await expectLater(recovery.rebuild(plan, () => ++checks < 3), throwsStateError);
+    expect(checks, 3);
+    expect(recovery.index.readAsStringSync(), 'broken');
+    expect(meta.readAsBytesSync(), before);
+    expect(world.readAsBytesSync(), [1, 2, 3]);
+  });
+  test('external index change invalidates pending confirmation', () async {
+    final plan = await recovery.inspect();
+    const newer = '{"instances":[],"custom":42}';
+    recovery.index.writeAsStringSync(newer);
+    await expectLater(recovery.rebuild(plan, () => true), throwsStateError);
+    expect(recovery.index.readAsStringSync(), newer);
+  });
+  test('linked instances root cannot become a recovery source', () async {
+    final plan = await recovery.inspect();
+    final dir = meta.parent.parent;
+    final old = dir.renameSync('${tmp.path}/other');
+    await Link(dir.path).create(old.path);
+    final scan = await recovery.inspect();
+    expect(scan.state, IndexCondition.unreadable);
+    expect(scan.entries, isEmpty);
+    await expectLater(recovery.rebuild(plan, () => true), throwsStateError);
+    expect(recovery.index.existsSync(), isFalse);
+  });
+  test('report separates existing, index-only, candidate and malformed metadata', () async {
+    final dir = meta.parent.parent.path;
+    Directory('$dir/old').createSync();
+    Directory('$dir/bad').createSync();
+    File('$dir/bad/instance.json').writeAsStringSync('{');
+    recovery.index.writeAsStringSync(jsonEncode({'instances': [{'id': 'old'}, {'id': 'virtual'}]}));
+    final scan = await recovery.inspect();
+    expect(scan.registered, ['old']);
+    expect(scan.indexOnly, ['virtual']);
+    expect(scan.entries.single['id'], 'fabric');
+    expect(scan.issues['bad'], contains('格式损坏'));
+    expect(scan.repairable, isFalse);
+  });
 }
