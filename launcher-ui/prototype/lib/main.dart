@@ -1,3 +1,4 @@
+import 'pages/permissions.dart';
 import 'dart:io';
 import 'services/settings_transfer.dart';
 import 'package:flutter/material.dart';
@@ -29,6 +30,19 @@ Future<void> main() async {
   await GlassEngine.instance.warmup();
 
   final profile = await DeviceProbe.probe();
+  if (await needsPermissionGuide()) {
+    runApp(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildAggregationTheme(brightness: Brightness.dark,
+          accent: const Color(0xFFFF7A45), quality: pickGlassQuality(profile)),
+      home: PermissionPanel(start: (skip) => startLauncher(profile, skip)),
+    ));
+    return;
+  }
+  await startLauncher(profile, false);
+}
+
+Future<void> startLauncher(DeviceProfile profile, bool skipStorage) async {
 
   // ROUND3 stage 1: one settings document (`<root>/config/settings.json`).
   // Reading happens before the first frame so the UI never flashes defaults
@@ -38,6 +52,7 @@ Future<void> main() async {
       transfer: SettingsTransfer(File(SettingsStorage.defaultPrimaryPath),
           File(SettingsStorage.defaultFallbackPath)));
   await session.refresh();
+  if (skipStorage) await session.selectPrivate();
   final SettingsPersistence persistence = SettingsPersistence(
     storage: SettingsStorage(
       usePrivate: () => session.privateSelected && !session.checking && session.pair == null,

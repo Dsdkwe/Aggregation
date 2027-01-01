@@ -277,6 +277,15 @@ def patch_manifest(manifest: pathlib.Path) -> None:
         "android:screenOrientation" in manifest.read_text(encoding="utf-8"),
         "screenOrientation patch did not stick",
     )
+    original = manifest.read_text(encoding='utf-8')
+    extra = ''
+    if 'android.permission.RECORD_AUDIO' not in original:
+        extra += '    <uses-permission android:name="android.permission.RECORD_AUDIO" />' + chr(10)
+    if 'android.hardware.microphone' not in original:
+        extra += '    <uses-feature android:name="android.hardware.microphone" android:required="false" />' + chr(10)
+    if extra:
+        require('<application' in original, 'missing application')
+        manifest.write_text(original.replace('<application', extra + '    <application', 1), encoding='utf-8')
     # --- all-files access (storage data root, see 02_存储架构 §2) -------------
     s = manifest.read_text(encoding="utf-8")
     if "MANAGE_EXTERNAL_STORAGE" in s:

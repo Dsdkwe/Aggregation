@@ -46,6 +46,62 @@ class MainActivity : FlutterActivity() {
     /** Reply delivered after the settings page / permission dialog returns. */
     private var pendingStorageResult: MethodChannel.Result? = null
 
+    private var micPending: MethodChannel.Result? = null
+    private val audioPermission = android.Manifest.permission.RECORD_AUDIO
+    private val prefs by lazy { getSharedPreferences("permission_guide", 0) }
+
+    private fun micState(): String = when {
+        !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_MICROPHONE) -> "absent"
+        androidx.core.content.ContextCompat.checkSelfPermission(this, audioPermission) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED -> "granted"
+        !prefs.getBoolean("asked", false) -> "unasked"
+        androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(this, audioPermission) -> "denied"
+        else -> "settings"
+    }
+
+    private fun finishMic() {
+        val pending = micPending ?: return
+        micPending = null
+        pending.success(micState())
+    }
+
+    private fun audioChannel(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger, "aggregation/permissions")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "seen" -> result.success(prefs.getBoolean("seen_v1", false))
+                        "finish" -> {
+                            prefs.edit().putBoolean("seen_v1", true).apply()
+                            result.success(null)
+                        }
+                        "status" -> result.success(micState())
+                        "request" -> {
+                            val state = micState()
+                            when {
+                                micPending != null || pendingStorageResult != null ->
+                                    result.error("busy", "已有权限请求", null)
+                                state == "settings" -> {
+                                    micPending = result
+                                    startActivityForResult(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:$packageName")), 4814)
+                                }
+                                state == "unasked" || state == "denied" -> {
+                                    micPending = result
+                                    androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(audioPermission), 4813)
+                                }
+                                else -> result.success(state)
+                            }
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    if (micPending === result) micPending = null
+                    result.error("permission", e.message, null)
+                }
+            }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyImmersiveNav()
@@ -61,6 +117,7 @@ class MainActivity : FlutterActivity() {
     // ------------------------------------------------------------ channels
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        audioChannel(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORAGE_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -127,6 +184,7 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 4814) finishMic()
         if (requestCode == REQ_MANAGE_ALL_FILES) finishStorageRequest()
     }
 
@@ -136,12 +194,18 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4813) {
+            if (grantResults.isNotEmpty()) prefs.edit().putBoolean("asked", true).apply()
+            finishMic()
+        }
         if (requestCode == REQ_LEGACY_WRITE) finishStorageRequest()
     }
 
     override fun onDestroy() {
         // Never leave a Dart Future hanging if the Activity dies mid-prompt.
         failPendingStorageRequest()
+        micPending?.success("unknown")
+        micPending = null
         super.onDestroy()
     }
 

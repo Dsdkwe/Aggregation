@@ -1,3 +1,4 @@
+import 'permissions.dart';
 import 'package:flutter/material.dart';
 
 import '../services/storage_manager.dart';
@@ -77,6 +78,8 @@ class StorageControls extends StatelessWidget {
                 child: const Text('重新检测'),
               ),
             ]),
+            const Divider(),
+            PermissionPanel(locked: locked),
             const Divider(),
           ],
         );
