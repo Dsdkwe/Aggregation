@@ -16,7 +16,7 @@ class StorageGate extends StatefulWidget {
 }
 
 class _StorageGateState extends State<StorageGate> {
-  late bool entered = widget.session?.writable ?? true;
+  late bool entered = (widget.session?.writable ?? true) || (widget.session?.privateSelected ?? false);
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +60,7 @@ class StorageGuide extends StatelessWidget {
     final adopt = status?.health == StorageHealth.needsUserConfirmation;
     final request = status?.health == StorageHealth.needsPermission;
     final denied = status?.permission == StoragePermission.denied;
-    final title = busy ? '正在检查存储…' : ready ? '公共目录已就绪' :
+    final title = session.pair?.needsChoice == true ? '需要选择设置副本' : busy ? '正在检查存储…' : ready ? '公共目录已就绪' :
         adopt ? '发现已有游戏数据' : request ? '选择游戏数据位置' : '公共目录暂不可用';
     final detail = session.error ?? (ready ? '设置和实例将保存到以下公共目录。' :
         adopt ? '确认后将补齐目录和标记，保留已有文件。请先核对路径。' :
@@ -89,11 +89,12 @@ class StorageGuide extends StatelessWidget {
                 request ? '前往授权' : '重新检查'),
           ),
           if (!ready) TextButton(
-            onPressed: busy ? null : () {
-              session.privateSelected = denied;
+            onPressed: busy ? null : () async {
+              if (denied) await session.selectPrivate();
+              if (!context.mounted) return;
               onContinue();
             },
-            child: Text(request ? '暂不授权' : '暂时跳过'),
+            child: Text(request ? '暂不授权' : session.pair?.needsChoice == true ? '进入启动器处理' : '暂时跳过'),
           ),
         ]),
       ],

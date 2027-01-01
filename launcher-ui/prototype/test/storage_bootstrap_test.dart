@@ -143,4 +143,21 @@ void main() {
     expect(local.readAsStringSync(), '{}');
     expect(root.existsSync(), isFalse);
   });
+  test('explicit private choice survives restart only while denied', () async {
+    final flag = File('${root.parent.path}/mode');
+    access.permission = StoragePermission.denied;
+    final first = StorageSession(bootstrap, preference: flag);
+    await first.refresh();
+    expect(first.privateSelected, isFalse);
+    await first.selectPrivate();
+    first.dispose();
+    final second = StorageSession(bootstrap, preference: flag);
+    addTearDown(second.dispose);
+    await second.refresh();
+    expect(second.privateSelected, isTrue);
+    access.permission = StoragePermission.granted;
+    await second.refresh();
+    expect(second.privateSelected, isFalse);
+    expect(flag.existsSync(), isFalse);
+  });
 }

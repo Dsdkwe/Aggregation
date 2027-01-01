@@ -1,5 +1,7 @@
 import 'package:aggregation_ui_prototype/pages/storage_controls.dart';
 import 'dart:async';
+import 'dart:convert';
+import 'package:aggregation_ui_prototype/services/settings_transfer.dart';
 
 import 'package:aggregation_ui_prototype/glass/glass_quality.dart';
 import 'package:aggregation_ui_prototype/glass/glass_widgets.dart';
@@ -25,6 +27,40 @@ class _Check extends StorageBootstrap {
 }
 
 void main() {
+  for (final height in <double>[220, 300]) {
+    testWidgets('conflict options and corrupt copy protection at $height', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(800, height);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final session = StorageSession(_Check());
+      addTearDown(session.dispose);
+      final bytes = utf8.encode(jsonEncode({'schemaVersion': 1, 'ui': {}, 'global': {}}));
+      Future<void> render(SettingsPair pair) async {
+        session.pair = pair;
+        await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+          child: SizedBox(width: 380, child: StorageControls(key: UniqueKey(), session: session)),
+        ))));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      await render(const SettingsPair(null, null));
+      expect(find.text('没有待迁移的设置'), findsOneWidget);
+      await render(SettingsPair(bytes, [...bytes, 32]));
+      expect(find.text('两份设置不同，请选择保留哪份'), findsOneWidget);
+      expect(find.text('保留公共设置并归档私有设置'), findsOneWidget);
+      final replace = find.text('用私有设置替换公共设置');
+      await tester.ensureVisible(replace);
+      await tester.pumpAndSettle();
+      expect(replace.hitTestable(), findsOneWidget);
+      await render(SettingsPair(bytes, [1]));
+      expect(replace, findsNothing);
+      expect(find.text('私有设置损坏或版本不兼容'), findsOneWidget);
+      await render(SettingsPair(null, bytes));
+      expect(find.text('迁移私有设置'), findsOneWidget);
+    });
+  }
+
   storageControlsTests();
   for (final double height in <double>[220, 300]) {
     testWidgets('storage guide denial, pending, failure and skip at $height', (tester) async {

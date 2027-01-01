@@ -34,6 +34,7 @@ Future<void> main() async {
   // Reading happens before the first frame so the UI never flashes defaults
   // the user already changed; a failed read / write is reported, never hidden.
   final session = StorageSession(StorageBootstrap(StorageManager()),
+      preference: File('${SettingsStorage.defaultFallbackPath}.mode'),
       transfer: SettingsTransfer(File(SettingsStorage.defaultPrimaryPath),
           File(SettingsStorage.defaultFallbackPath)));
   await session.refresh();

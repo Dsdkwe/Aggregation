@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:aggregation_ui_prototype/services/storage_bootstrap.dart';
+import 'package:aggregation_ui_prototype/services/storage_manager.dart';
+import 'package:aggregation_ui_prototype/state/storage_session.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -264,6 +267,74 @@ void main() {
     expect(failed.saved, isFalse);
     expect(failed.location, SettingsLocation.none);
     expect(failed.message, contains('设置保存失败'));
+  });
+
+  testWidgets('storage management through actual launcher settings',
+      (WidgetTester tester) async {
+    final session = StorageSession(StorageBootstrap(StorageManager()));
+    addTearDown(session.dispose);
+    final _PendingStorage storage = _PendingStorage();
+    final SettingsPersistence persistence = SettingsPersistence(storage: storage);
+    final UiSettings settings =
+        UiSettings(quality: GlassQuality.lite, persistence: persistence);
+    final GlobalSettingsStore global = GlobalSettingsStore(persistence: persistence);
+    persistence.bind(
+      uiSection: settings.toJson,
+      globalSection: global.toJson,
+      applyUi: settings.applyJson,
+      applyGlobal: global.applyJson,
+    );
+    tester.view.physicalSize = const Size(800, 220) * 2.0;
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      AnimatedBuilder(
+        animation: settings,
+        builder: (BuildContext context, _) {
+          return MaterialApp(
+            themeMode: settings.themeMode,
+            theme: buildAggregationTheme(
+              brightness: Brightness.light,
+              accent: settings.accent,
+              quality: settings.quality,
+            ),
+            darkTheme: buildAggregationTheme(
+              brightness: Brightness.dark,
+              accent: settings.accent,
+              quality: settings.quality,
+            ),
+            home: HomeShell(
+              storageSession: session,
+              settings: settings,
+              profile: _profile,
+              store: InstanceStore.seeded(storage: FakeInstanceStorage()),
+              globalSettings: global,
+              persistence: persistence,
+            ),
+          );
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+
+    final launcher = find.text('启动器').first;
+    await tester.ensureVisible(launcher);
+    await tester.tap(launcher);
+    await tester.pumpAndSettle();
+    for (final height in <double>[220, 300]) {
+      tester.view.physicalSize = Size(800, height) * 2.0;
+      await tester.pumpAndSettle();
+      expect(find.text('存储管理'), findsOneWidget);
+      final retry = find.byKey(const Key('storage-recheck'));
+      await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
+      expect(retry.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('pending settings write disables dismissal until completion',

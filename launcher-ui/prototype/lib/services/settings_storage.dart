@@ -183,6 +183,10 @@ class SettingsStorage {
       );
     } catch (e) {
       primaryError = e.toString();
+      if (usePrivate != null) {
+        return SettingsSaveResult(saved: false, location: SettingsLocation.none,
+          path: primaryPath, message: '设置保存失败：$primaryError，请重新检测权限');
+      }
     }
 
     final String? fallback = fallbackPath;

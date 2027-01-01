@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import '../services/settings_transfer.dart';
 
 import 'package:flutter/widgets.dart';
@@ -9,7 +10,23 @@ import '../services/storage_provider.dart';
 
 /// One app-lifetime access decision shared by settings and instance storage.
 class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
-  StorageSession(this.bootstrap, {this.transfer});
+  StorageSession(this.bootstrap, {this.transfer, this.preference});
+  final File? preference;
+  Future<void> selectPrivate() async {
+    if (_status?.permission != StoragePermission.denied || checking) return;
+    privateSelected = true;
+    try {
+      final flag = preference;
+      if (flag != null) {
+        await flag.parent.create(recursive: true);
+        await flag.writeAsString('private', flush: true);
+      }
+    } on FileSystemException {
+      error = '无法记住选择，仅本次使用私有设置';
+    }
+    if (!_disposed) notifyListeners();
+  }
+
   final SettingsTransfer? transfer;
   SettingsPair? pair;
   bool transferring = false;
@@ -99,6 +116,18 @@ class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final StorageStatus next = await bootstrap.check(requestAccess: requestAccess, adopt: adopt);
       if (generation != _generation) return;
+      final flag = preference;
+      if (flag != null) {
+        try {
+          final remembered = await flag.exists() && await flag.readAsString() == 'private';
+          if (generation != _generation) return;
+          privateSelected = remembered && next.permission == StoragePermission.denied;
+          if (remembered && StorageBootstrap.canUsePublicRoot(next)) await flag.delete();
+        } on FileSystemException {
+          privateSelected = false;
+        }
+        if (generation != _generation) return;
+      }
       _status = next;
       pair = null;
       if (StorageBootstrap.canUsePublicRoot(next) && transfer != null) {
