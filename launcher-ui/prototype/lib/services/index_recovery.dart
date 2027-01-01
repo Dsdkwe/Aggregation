@@ -10,8 +10,12 @@ enum IndexCondition { normal, missing, damaged, unsupported, unreadable }
 
 class IndexReview {
   const IndexReview(this.state, this.original, this.entries, this.skipped,
-      {this.indexOnly = const []});
+      {this.indexOnly = const [], this.registered = const [], this.issues = const {}});
   final List<String> indexOnly;
+  final List<String> registered;
+  final Map<String, String> issues;
+  int get existing => registered.length + indexOnly.length;
+  String get change => merging ? '$existing → ${existing + entries.length}' : '原数量未知 → ${entries.length}';
   bool get merging => state == IndexCondition.normal && entries.isNotEmpty;
   bool get showReport => blocked || merging || indexOnly.isNotEmpty;
   final IndexCondition state;
@@ -83,13 +87,16 @@ class IndexRecovery {
       if (await FileSystemEntity.type(dir.path, followLinks: false) != FileSystemEntityType.directory) return unsafe;
       final entries = <Map<String, dynamic>>[];
       int skipped = 0;
+      final registered = <String>[];
+      final issues = <String, String>{};
       await for (final entity in dir.list(followLinks: false)) {
-        if (entity is Link) { skipped++; continue; }
+        if (entity is Link) { issues[entity.path.split('/').last] = '符号链接，未跟随'; skipped++; continue; }
         if (entity is! Directory) continue;
         final id = entity.path.split('/').last;
-        if (remaining.remove(id)) continue;
+        if (remaining.remove(id)) { registered.add(id); continue; }
         final meta = File('${entity.path}/instance.json');
         if (!_id(id) || await FileSystemEntity.type(meta.path, followLinks: false) != FileSystemEntityType.file) {
+          issues[id] = !_id(id) ? '目录名无效' : '缺少普通文件 instance.json';
           skipped++;
           continue;
         }
@@ -98,6 +105,7 @@ class IndexRecovery {
           if (row is! Map<String, dynamic> || (row.containsKey('id') && row['id'] != id) ||
               (row.containsKey('schemaVersion') && row['schemaVersion'] != 1) ||
               row['name'] is! String || (row['name'] as String).trim().isEmpty) {
+            issues[id] = '元数据 ID、版本或名称无效';
             skipped++;
             continue;
           }
@@ -105,6 +113,7 @@ class IndexRecovery {
           MinecraftInstance.fromJson(row);
           entries.add(row);
         } on FormatException {
+          issues[id] = '元数据格式损坏';
           skipped++;
         }
       }
@@ -112,7 +121,7 @@ class IndexRecovery {
       if (state == IndexCondition.missing && entries.isEmpty && skipped == 0) {
         return const IndexReview(IndexCondition.normal, null, [], 0);
       }
-      return IndexReview(state, raw, entries, skipped, indexOnly: remaining.toList()..sort());
+      return IndexReview(state, raw, entries, skipped, registered: registered..sort(), issues: issues, indexOnly: remaining.toList()..sort());
     } catch (_) {
       return unsafe;
     }

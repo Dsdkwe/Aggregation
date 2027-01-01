@@ -1,3 +1,4 @@
+import 'index_report.dart';
 import 'permissions.dart';
 import 'package:flutter/material.dart';
 
@@ -42,6 +43,7 @@ class StorageControls extends StatelessWidget {
               Text('设置写入：$target'),
               if (local && !conflict) const Text('私有设置卸载后会丢失。尚未执行迁移，请勿卸载。'),
               if (session.repairReport != null) Text(session.repairReport!),
+              if (review != null) TextButton(onPressed: locked ? null : () => showIndexReport(context, review), child: const Text('查看实例扫描报告')),
               if (review != null && review.showReport) ...[
                 Text(review.summary),
                 if (review.indexOnly.isNotEmpty)
@@ -52,15 +54,7 @@ class StorageControls extends StatelessWidget {
                   Text(review.entries.take(5).map((row) => row['name']).join('、')),
                   FilledButton(
                     onPressed: locked || !session.writable ? null : () async {
-                      final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-                        scrollable: true,
-                        title: Text(review.merging ? '确认追加实例？' : '确认重建实例索引？'),
-                        content: Text(review.merging ? '备份原索引并追加 ${review.entries.length} 个实例，保留原记录及当前选择。' : '将写入 ${review.entries.length} 个实例，已有损坏索引会先备份。仅存在于旧索引的记录不会合并，当前实例选择也将重置。'),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(review.merging ? '确认追加' : '确认重建')),
-                        ],
-                      ));
+                      final ok = await showIndexReport(context, review, confirm: true);
                       if (ok == true && context.mounted) await session.repairIndex(review);
                     }, child: Text(review.merging ? '追加未登记实例' : '重建实例索引')),
                 ] else if (review.blocked) const Text('无法安全重建，请检查原始文件后重新检测。'),

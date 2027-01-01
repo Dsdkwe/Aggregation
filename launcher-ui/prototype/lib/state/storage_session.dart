@@ -35,7 +35,7 @@ class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
       if (dirtyInstances?.call() == true || await reloadIndex?.call() != true) {
         throw StateError('索引已写入，未能重新载入，请重新启动');
       }
-      repairReport = '已恢复 ${plan.entries.length} 个实例' + (backup == null ? '' : '，原索引备份：$backup');
+      repairReport = '已恢复 ${plan.entries.length} 个实例（${plan.change}）' + (backup == null ? '' : '，原索引备份：$backup');
     } catch (e) {
       repairReport = '恢复未完成：$e';
     } finally {
