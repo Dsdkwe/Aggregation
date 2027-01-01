@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'services/settings_transfer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'glass/glass_engine.dart';
@@ -31,13 +33,15 @@ Future<void> main() async {
   // ROUND3 stage 1: one settings document (`<root>/config/settings.json`).
   // Reading happens before the first frame so the UI never flashes defaults
   // the user already changed; a failed read / write is reported, never hidden.
-  final session = StorageSession(StorageBootstrap(StorageManager()));
+  final session = StorageSession(StorageBootstrap(StorageManager()),
+      transfer: SettingsTransfer(File(SettingsStorage.defaultPrimaryPath),
+          File(SettingsStorage.defaultFallbackPath)));
   await session.refresh();
   final SettingsPersistence persistence = SettingsPersistence(
     storage: SettingsStorage(
-      usePrivate: () => session.privateSelected,
+      usePrivate: () => session.privateSelected && !session.checking && session.pair == null,
       canReadPublic: () => session.readable,
-      canWritePublic: () => session.writable,
+      canWritePublic: () => session.canSaveSettings,
     ),
   );
   final settings = UiSettings(
@@ -65,9 +69,10 @@ Future<void> main() async {
   if (session.writable) await instanceStorage.migrateLegacy();
   final store = InstanceStore.seeded(storage: instanceStorage);
   await store.restore();
+  session.flush = persistence.flush;
   session.prepare = () async {
     await persistence.flush();
-    if (store.hasUnsavedChanges || persistence.degraded) return false;
+    if (store.hasUnsavedChanges) return false;
     await persistence.load();
     await store.restore();
     return !store.hasUnsavedChanges && !persistence.failed;

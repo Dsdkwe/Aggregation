@@ -23,20 +23,38 @@ class StorageControls extends StatelessWidget {
         final granted = access == StoragePermission.granted;
         final permission = granted ? '已授权' : access == StoragePermission.denied ? '未授权' : '未知';
         final adopt = status?.health == StorageHealth.needsUserConfirmation;
-        final target = session.privateSelected ? '应用私有目录' :
+        final pair = session.pair;
+        final conflict = pair?.needsChoice ?? false;
+        final target = conflict ? '暂停写入' : session.privateSelected ? '应用私有目录' :
             session.writable ? '公共目录' : '暂停写入';
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('存储管理', style: Theme.of(context).textTheme.titleMedium),
             Text(session.bootstrap.manager.rootPath),
-            if (busy) const Text('正在检查存储…') else ...[
+            if (busy) Text(session.transferring ? '正在校验并迁移设置…' : '正在检查存储…') else ...[
               Text('所有文件权限：$permission'),
               Text(granted && status != null
                   ? '目录探测：${status.readable ? '可读' : '不可读'} · ${status.writable ? '可写' : '不可写'}'
                   : '目录探测：未验证'),
               Text('设置写入：$target'),
-              if (local) const Text('私有设置卸载后会丢失。尚未执行迁移，请勿卸载。'),
+              if (local && !conflict) const Text('私有设置卸载后会丢失。尚未执行迁移，请勿卸载。'),
+              if (pair != null) Text(pair.description),
+              if (pair != null && conflict) ...[
+                const Text('选择后使用公共目录。原私有文件将归档；替换已有公共设置前会备份。'),
+                if (!pair.publicOk && !pair.privateOk)
+                  const Text('没有可用副本，请先从备份恢复。'),
+                Wrap(spacing: 8, children: [
+                  if (pair.privateOk) FilledButton(
+                    onPressed: locked ? null : () => session.choose(useLocal: true),
+                    child: Text(pair.shared == null ? '迁移私有设置' : '用私有设置替换公共设置'),
+                  ),
+                  if (pair.publicOk) TextButton(
+                    onPressed: locked ? null : () => session.choose(useLocal: false),
+                    child: const Text('保留公共设置并归档私有设置'),
+                  ),
+                ]),
+              ],
               if (adopt) const Text('目录内已有文件。请核对路径，确认后将补齐目录和标记。'),
               if (session.error != null) Text(session.error!),
               if (status?.health == StorageHealth.needsAppUpgrade)

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/settings_transfer.dart';
 
 import 'package:flutter/widgets.dart';
 
@@ -8,7 +9,49 @@ import '../services/storage_provider.dart';
 
 /// One app-lifetime access decision shared by settings and instance storage.
 class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
-  StorageSession(this.bootstrap);
+  StorageSession(this.bootstrap, {this.transfer});
+  final SettingsTransfer? transfer;
+  SettingsPair? pair;
+  bool transferring = false;
+  bool _recheck = false;
+  Future<void> Function()? flush;
+  bool get canSaveSettings => writable && !(pair?.needsChoice ?? false);
+
+  Future<void> choose({required bool useLocal}) async {
+    final before = pair;
+    if (checking || transferring || before == null || transfer == null) return;
+    transferring = true;
+    checking = true;
+    error = null;
+    notifyListeners();
+    try {
+      await flush?.call();
+      final current = await bootstrap.check();
+      if (!StorageBootstrap.canUsePublicRoot(current)) {
+        _status = current;
+        _ready = false;
+        throw StateError('公共目录不可用，请重新检测');
+      }
+      await transfer!.resolve(before, useLocal: useLocal,
+          allowed: () => !_disposed && !_recheck);
+      privateSelected = false;
+      _ready = false;
+      pair = null;
+    } catch (e) {
+      error = '迁移未完成：$e';
+    } finally {
+      transferring = false;
+      checking = false;
+    }
+    final retry = _recheck;
+    _recheck = false;
+    if (_disposed) return;
+    if (error == null || retry) {
+      await refresh();
+    } else {
+      notifyListeners();
+    }
+  }
 
   final StorageBootstrap bootstrap;
   StorageStatus? _status;
@@ -45,6 +88,10 @@ class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> refresh({bool requestAccess = false, bool adopt = false}) async {
     if (_disposed) return;
+    if (transferring) {
+      _recheck = true;
+      return;
+    }
     final int generation = ++_generation;
     checking = true;
     error = null;
@@ -53,6 +100,19 @@ class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
       final StorageStatus next = await bootstrap.check(requestAccess: requestAccess, adopt: adopt);
       if (generation != _generation) return;
       _status = next;
+      pair = null;
+      if (StorageBootstrap.canUsePublicRoot(next) && transfer != null) {
+        await flush?.call();
+        final files = await transfer!.inspect();
+        if (generation != _generation) return;
+        pair = files;
+        if (files.needsChoice) {
+          _ready = false;
+          error = '请在设置 → 启动器 → 存储管理中处理设置副本';
+          return;
+        }
+        privateSelected = false;
+      }
       if (!StorageBootstrap.canUsePublicRoot(next)) {
         _ready = false;
       } else if (!_ready) {
@@ -63,6 +123,7 @@ class StorageSession extends ChangeNotifier with WidgetsBindingObserver {
       }
     } catch (e) {
       if (generation != _generation) return;
+      pair = null;
       _status = null;
       _ready = false;
       error = '公共存储检查失败：$e';
