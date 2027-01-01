@@ -1,3 +1,6 @@
+import 'package:aggregation_ui_prototype/services/storage_layout.dart';
+import 'package:aggregation_ui_prototype/services/storage_provider.dart';
+import 'package:aggregation_ui_prototype/services/settings_transfer.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -76,6 +79,64 @@ Directory _tempDir() {
 }
 
 void main() {
+  test('ROUND3 S4: fresh app restores public settings and index without rewriting game data', () async {
+    final tmp = Directory.systemTemp.createTempSync('agg-reinstall-');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final shared = Directory('${tmp.path}/Aggregation');
+    final private = Directory('${tmp.path}/app-files')..createSync();
+    final local = File('${private.path}/settings.json');
+    final settings = File('${shared.path}/config/settings.json');
+    final index = File('${shared.path}/${StorageLayout.indexPath}');
+    final marker = File('${shared.path}/${StorageLayout.markerPath}');
+    final flag = File('${local.path}.mode');
+    StorageSession session() => StorageSession(StorageBootstrap(StorageManager(
+      provider: DirectPathStorageProvider(rootPath: shared.path))),
+      preference: flag, transfer: SettingsTransfer(settings, local));
+    final initial = session();
+    await initial.refresh();
+    expect(initial.writable, isTrue);
+    final first = _App(shared, fallback: local.path);
+    await first.boot();
+    first.global.setMemoryMb(4096);
+    first.ui.setThemeMode(ThemeMode.dark);
+    await first.persistence.flush();
+    expect(first.persistence.failed, isFalse);
+    final records = InstanceStore.seeded();
+    final created = records.create(name: '卸载保留测试');
+    records.select(created.id);
+    final source = FileInstanceStorage(path: index.path, legacyPath: null);
+    expect(await source.write(records.encode()), isTrue);
+    final world = File('${shared.path}/instances/${created.id}/saves/world/level.dat');
+    world.parent.createSync(recursive: true);
+    world.writeAsBytesSync([1, 4, 9, 16]);
+    final snapshot = {for (final f in [settings, index, marker, world]) f.path: f.readAsBytesSync()};
+    initial.dispose();
+    records.dispose();
+    local.writeAsStringSync('private-only');
+    flag.writeAsStringSync('private');
+    private.deleteSync(recursive: true);
+    expect(local.existsSync(), isFalse);
+    final next = session();
+    addTearDown(next.dispose);
+    await next.refresh();
+    expect(next.writable, isTrue);
+    expect(next.privateSelected, isFalse);
+    final second = _App(shared, fallback: local.path);
+    await second.boot();
+    expect(second.global.value.memoryMb, 4096);
+    expect(second.ui.themeMode, ThemeMode.dark);
+    final restored = InstanceStore.seeded(storage: FileInstanceStorage(
+      path: index.path, legacyPath: '${private.path}/instances.json',
+      canReadPublic: () => next.readable, canWritePublic: () => next.writable));
+    addTearDown(restored.dispose);
+    await restored.restore();
+    expect(restored.selectedId, created.id);
+    expect(restored.selected?.name, '卸载保留测试');
+    for (final entry in snapshot.entries) {
+      expect(File(entry.key).readAsBytesSync(), entry.value, reason: entry.key);
+    }
+  });
+
   test('writes the document to the public root and reads it back', () async {
     final Directory dir = _tempDir();
     final _App first = _App(dir);
